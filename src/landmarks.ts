@@ -8,10 +8,9 @@ import { CreateCylinder } from "@babylonjs/core/Meshes/Builders/cylinderBuilder"
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import "@babylonjs/core/Meshes/instancedMesh";
-import data from "./data/mirpur10.json";
 import { SEEN, makePerson, movePerson, showPerson, type Person } from "./people";
 import type { P } from "./config";
-import { nearestRoad, roads } from "./map";
+import { metro, nearestRoad, roadsIn } from "./map";
 import { staticBox, staticMesh } from "./physics";
 import { box, mat, scene } from "./scene";
 
@@ -91,7 +90,7 @@ function sign(text: string, color: string, w: number, h: number, x: number, y: n
 function buildMetro() {
   // ভায়াডাক্টের তলা যেন একেবারে কালো না দেখায়
   mat("#a39c8f").emissiveColor.set(0.22, 0.21, 0.19);
-  const line: P[] = data.metro.map(([x, z]) => ({ x, z }));
+  const line: P[] = metro.map(([x, z]) => ({ x, z }));
   let travelled = 0, middle = 0, best = Infinity;
   const spans = line.slice(1).map((b, i) => {
     const a = line[i], len = dist(a, b), from = travelled;
@@ -115,7 +114,7 @@ function buildMetro() {
   for (let s = middle % 30; s < travelled; s += 30) {
     const span = spans.find(v => s <= v.from + v.len)!;
     const p = { x: span.a.x + span.dx * (s - span.from), z: span.a.z + span.dz * (s - span.from) };
-    const onRoad = roads.some(r => r.kind !== "footway" && r.kind !== "path" && nearestRoad(p, [r]).distance < r.w / 2 + 1);
+    const onRoad = roadsIn(p.x, p.z, p.x, p.z, 15).some(r => r.kind !== "footway" && r.kind !== "path" && nearestRoad(p, [r]).distance < r.w / 2 + 1);
     if (onRoad && dist(p, CENTER) > ISLAND) continue;
     pillars.push(p);
     const a = Math.atan2(span.dx, span.dz);
@@ -211,7 +210,7 @@ function buildMarkings() {
   }
   // গোলচত্বরের চার দিকের রাস্তায় জেব্রা ক্রসিং
   const done: P[] = [];
-  for (const r of roads) {
+  for (const r of roadsIn(CENTER.x - 40, CENTER.z - 40, CENTER.x + 40, CENTER.z + 40, 0)) {
     if (r.kind !== "primary") continue;
     const a = { x: r.ax, z: r.az }, b = { x: r.bx, z: r.bz };
     const from = dist(a, CENTER) - 31, to = dist(b, CENTER) - 31;

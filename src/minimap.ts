@@ -1,29 +1,36 @@
 // ডানে ওপরে গোল মিনি ম্যাপ: বাইকের সামনের দিক সব সময় ওপরে, চারপাশ ঘোরে
+// শুধু বাইকের আশপাশের রাস্তা একটা ছবিতে আঁকা থাকে, দূরে গেলে আবার আঁকা হয়
 // হলুদ = যাত্রী, সবুজ = গন্তব্য, লাল-নীল = পুলিশ; ম্যাপের বাইরে হলে কিনারায় দেখায়
 // ক্লিক করলে নামসহ বড় ম্যাপ খোলে (bigmap.ts)
-import data from "./data/mirpur10.json";
 import type { P } from "./config";
 import { $ } from "./dom";
 import { openBigMap, type Marks } from "./bigmap";
-import { HALF, roads, type Road } from "./map";
+import { metro, roadsIn, type Road } from "./map";
 
 const SCALE = 0.6; // পিক্সেল প্রতি মিটার (বাড়ালে বেশি কাছ থেকে দেখায়)
+const SPAN = 1200; // m: বাইকের চারপাশের এতটুকু এলাকার রাস্তা একটা ছবিতে, দূরে গেলে নতুন করে
 
 const canvas = $("minimap") as HTMLCanvasElement;
 const view = canvas.getContext("2d")!;
-const px = (x: number) => (x + HALF) * SCALE, py = (z: number) => (HALF - z) * SCALE;
+let ox = 0, oz = 0; // ছবির বাম-ওপরের কোণা কোন জায়গা
+const px = (x: number) => (x - ox) * SCALE, py = (z: number) => (oz - z) * SCALE;
 
-// পুরো এলাকার রাস্তা একবারই একটা বড় ছবিতে আঁকা
 const base = document.createElement("canvas");
-base.width = base.height = Math.ceil(HALF * 2 * SCALE);
-{
+base.width = base.height = Math.ceil(SPAN * SCALE);
+let center: P | null = null;
+function drawBase(at: P) {
+  center = { x: at.x, z: at.z };
+  ox = at.x - SPAN / 2;
+  oz = at.z + SPAN / 2;
   const g = base.getContext("2d")!;
+  g.clearRect(0, 0, base.width, base.height);
   g.lineCap = "round";
+  const list = roadsIn(ox, oz - SPAN, ox + SPAN, oz, 10);
   const walk = (r: Road) => r.kind === "footway" || r.kind === "path";
   const main = (r: Road) => /^(trunk|primary|secondary|tertiary)/.test(r.kind);
-  const draw = (list: Road[], color: string, least: number) => {
+  const draw = (roads: Road[], color: string, least: number) => {
     g.strokeStyle = color;
-    for (const r of list) {
+    for (const r of roads) {
       g.lineWidth = Math.max(least, r.w * SCALE);
       g.beginPath();
       g.moveTo(px(r.ax), py(r.az));
@@ -31,14 +38,15 @@ base.width = base.height = Math.ceil(HALF * 2 * SCALE);
       g.stroke();
     }
   };
-  draw(roads.filter(r => !walk(r) && !main(r)), "#727880", 1.5);
-  draw(roads.filter(main), "#dcdfe4", 2.5);
+  draw(list.filter(r => !walk(r) && !main(r)), "#727880", 1.5);
+  draw(list.filter(main), "#dcdfe4", 2.5);
   g.strokeStyle = "#e0782a"; // মেট্রো লাইন
   g.lineWidth = 2;
   g.setLineDash([5, 3]);
   g.beginPath();
-  data.metro.forEach(([x, z], i) => (i ? g.lineTo(px(x), py(z)) : g.moveTo(px(x), py(z))));
+  metro.forEach(([x, z], i) => (i ? g.lineTo(px(x), py(z)) : g.moveTo(px(x), py(z))));
   g.stroke();
+  g.setLineDash([]);
 }
 
 let wait = 0, last: Marks | null = null;
@@ -50,6 +58,7 @@ export function updateMinimap(dt: number, m: Marks) {
   last = m;
   if ((wait -= dt) > 0) return;
   wait = 1 / 20; // সেকেন্ডে 20 বার যথেষ্ট
+  if (!center || Math.hypot(m.me.x - center.x, m.me.z - center.z) > SPAN / 4) drawBase(m.me);
   const size = canvas.width, r = size / 2;
   view.setTransform(1, 0, 0, 1, 0, 0);
   view.clearRect(0, 0, size, size);

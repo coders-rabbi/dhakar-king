@@ -2,11 +2,11 @@
 import "@babylonjs/core/Meshes/instancedMesh";
 import { parts, type ModelName } from "./assets";
 import type { P } from "./config";
-import { HALF, nearestRoad, onRoad, roadsIn, type Building } from "./map";
+import { inBounds, nearestRoad, onRoad, roadsIn, type Building } from "./map";
 import { staticBox } from "./physics";
 import { nearLandmark } from "./landmarks";
 import { nearDetail } from "./details";
-import { signals } from "./signals";
+import { signalsNear } from "./signals";
 
 const NEAR = 45, FAR = 240; // m: এর বেশি দূরে সরল মডেল, আরও দূরে কিছুই না
 
@@ -60,10 +60,10 @@ export function buildProps(x0: number, z0: number, size: number, buildings: Buil
 
   // কোনো রাস্তা, বিল্ডিং, সিগন্যাল বা অন্য গাছের ওপরে নয়
   const free = (p: P, gap: number) =>
-    Math.abs(p.x) < HALF - 2 && Math.abs(p.z) < HALF - 2 &&
+    inBounds(p, 2) &&
     roads.every(r => nearestRoad(p, [r]).distance > r.w / 2 + 0.5) &&
     ![...trees, ...lamps].some(q => Math.hypot(q.x - p.x, q.z - p.z) < gap) &&
-    !signals.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 10) &&
+    !signalsNear(p, 10).length &&
     !insideBuilding(buildings, p, 0.8) &&
     !nearLandmark(p) &&
     !nearDetail(p);

@@ -5,9 +5,9 @@ import type { P } from "./config";
 import { onRoad, roadsIn, type Road } from "./map";
 import { SEEN, makePerson, movePerson, putPerson, showPerson, type Person } from "./people";
 import { me } from "./player";
-import { nodes } from "./roadGraph";
+import { nodeAt, nodes } from "./roadGraph";
 import { box } from "./scene";
-import { redFor, signals, type Signal } from "./signals";
+import { redFor, signals, signalsNear, type Signal } from "./signals";
 
 const WALKERS = 40; // ফুটপাতে হাঁটা মানুষ
 const PER_CROSSING = 4, CROSSINGS = 6; // কাছের কয়েকটা সিগন্যালে পার হওয়া মানুষ
@@ -52,7 +52,7 @@ function spawn(w: Walker) {
 // রাস্তার শেষ মাথায় পৌঁছালে পাশের রাস্তায়, যতটা সম্ভব সোজা
 function next(w: Walker) {
   const end = w.dir > 0 ? { x: w.road.bx, z: w.road.bz } : { x: w.road.ax, z: w.road.az };
-  const here = nodes.find(n => n.x === end.x && n.z === end.z);
+  const id = nodeAt(end.x, end.z), here = id === undefined ? undefined : nodes[id];
   const hx = w.road.dx * w.dir, hz = w.road.dz * w.dir;
   const options = (here?.links ?? []).filter(l => l.road !== w.road && walkable(l.road)).map(l => {
     const dir = l.road.ax === end.x && l.road.az === end.z ? 1 : -1;
@@ -103,11 +103,12 @@ function updateWalkers(dt: number) {
 // ---------- সিগন্যালে রাস্তা পার ----------
 // থামার রেখার একটু সামনে, রাস্তার এক কিনারা থেকে অন্য কিনারা
 type Crossing = { mid: P; lx: number; lz: number; half: number; signal: Signal; along: P };
-const crossings: Crossing[] = [];
+// প্রতিটা সিগন্যালের ক্রসিং (কাছাকাছি দুটো সিগন্যাল একই ক্রসিং ভাগ করে)
+const crossingOf = new Map<Signal, Crossing>();
 for (const s of signals) {
   const mid = { x: s.x + s.dx * 3.5, z: s.z + s.dz * 3.5 };
-  if (crossings.some(c => gap(c.mid, mid) < 8)) continue;
-  crossings.push({ mid, lx: -s.dz, lz: s.dx, half: s.w / 2 + 1.6, signal: s, along: { x: s.dx, z: s.dz } });
+  const same = signalsNear(s, 20).map(o => crossingOf.get(o)).find(c => c && gap(c.mid, mid) < 8);
+  crossingOf.set(s, same ?? { mid, lx: -s.dz, lz: s.dx, half: s.w / 2 + 1.6, signal: s, along: { x: s.dx, z: s.dz } });
 }
 
 type Crosser = { person: Person; crossing: Crossing | null; end: number; u: number; walking: boolean; ready: boolean; delay: number; shift: number; speed: number };
@@ -127,7 +128,8 @@ const faceAcross = (c: Crossing, end: number) => Math.atan2(-c.lx * end, -c.lz *
 // কাছের ক্রসিংগুলোতে লোক বসানো (প্রতি সেকেন্ডে একবার দেখা)
 let regroup = 0;
 function assignCrossers() {
-  const near = crossings.filter(c => gap(c.mid, me) < AROUND).sort((a, b) => gap(a.mid, me) - gap(b.mid, me)).slice(0, CROSSINGS);
+  const near = signalsNear(me, AROUND + 10).map(s => crossingOf.get(s)).filter((c): c is Crossing => !!c && gap(c.mid, me) < AROUND)
+    .filter((c, i, all) => all.indexOf(c) === i).sort((a, b) => gap(a.mid, me) - gap(b.mid, me)).slice(0, CROSSINGS);
   const free = crossers.filter(p => !p.crossing || !near.includes(p.crossing));
   for (const c of near) {
     const count = crossers.filter(p => p.crossing === c).length;
@@ -182,11 +184,12 @@ export function peopleOnRoad(): P[] {
   return crossers.filter(p => p.walking && p.u > 0.08 && p.u < 0.92).map(p => p.person.root.position);
 }
 
-// initPhysics()-এর পরে একবার
-export function buildPedestrians() {
-  // সিগন্যালের জেব্রা ক্রসিং (গোলচত্বরের চারটা landmarks.ts আগেই আঁকে), এক mesh-এ জোড়া
+// এক টাইলের সিগন্যালের জেব্রা ক্রসিং (গোলচত্বরের চারটা landmarks.ts আঁকে), এক mesh-এ জোড়া; ফেরত ফাংশন মুছে দেয়
+export function buildCrossings(x0: number, z0: number, size: number) {
   const stripes: Mesh[] = [];
-  for (const c of crossings) {
+  const here = new Set(signalsNear({ x: x0 + size / 2, z: z0 + size / 2 }, size).map(s => crossingOf.get(s)!));
+  for (const c of here) {
+    if (c.mid.x < x0 || c.mid.x >= x0 + size || c.mid.z < z0 || c.mid.z >= z0 + size) continue;
     if (gap(c.mid, { x: -0.6, z: 1.4 }) < 45) continue;
     const angle = Math.atan2(c.along.x, c.along.z);
     for (let s = -c.half + 1.6 + 0.5; s < c.half - 1.6 - 0.3; s += 1.3) {
@@ -195,8 +198,13 @@ export function buildPedestrians() {
       stripes.push(m);
     }
   }
-  if (stripes.length) Mesh.MergeMeshes(stripes, true, true)?.freezeWorldMatrix();
+  const merged = stripes.length ? Mesh.MergeMeshes(stripes, true, true) : null;
+  merged?.freezeWorldMatrix();
+  return () => merged?.dispose();
+}
 
+// initPhysics()-এর পরে একবার
+export function buildPedestrians() {
   for (let i = 0; i < WALKERS; i++) {
     const person = makePerson(i, size());
     showPerson(person, false);

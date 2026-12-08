@@ -1,10 +1,10 @@
-// শহর: OSM রাস্তা ও বিল্ডিং। একই রঙের সব কিছু এক mesh-এ জোড়া (কম draw call)
+// শহর: OSM রাস্তা ও বিল্ডিং (দুটোই টাইল ধরে, tiles.ts)। একই রঙের সব কিছু এক mesh-এ জোড়া (কম draw call)
 import earcut from "earcut";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
-import { HALF, KIND_COLORS, roads, type Building } from "./map";
+import { BOUNDS, KIND_COLORS, roadsIn, type Building } from "./map";
 import { box, scene } from "./scene";
 import { staticBox, staticMesh } from "./physics";
 
@@ -56,9 +56,12 @@ class Geo {
 
 const UP: V = [0, 1, 0];
 
-function buildRoads() {
+// এক টাইলের রাস্তা (যে রাস্তার মাঝবিন্দু এই টাইলে); ফেরত দেওয়া ফাংশন মুছে দেয়
+export function buildRoads(x0: number, z0: number, size: number) {
   const main = new Geo(), small = new Geo(), walk = new Geo(), paint = new Geo();
-  for (const r of roads) {
+  for (const r of roadsIn(x0, z0, x0 + size, z0 + size, 0)) {
+    const mx = (r.ax + r.bx) / 2, mz = (r.az + r.bz) / 2;
+    if (mx < x0 || mx >= x0 + size || mz < z0 || mz >= z0 + size) continue;
     const isWalk = r.kind === "footway" || r.kind === "path";
     const big = /^(trunk|primary|secondary|tertiary)/.test(r.kind);
     const geo = isWalk ? walk : big ? main : small;
@@ -77,10 +80,8 @@ function buildRoads() {
       paint.add([[x0 + ox, 0.07, z0 + oz], [x1 + ox, 0.07, z1 + oz], [x1 - ox, 0.07, z1 - oz], [x0 - ox, 0.07, z0 - oz]], UP);
     }
   }
-  main.mesh("mainRoad", "#33363b");
-  small.mesh("smallRoad", "#45474c");
-  walk.mesh("walk", "#9a9a94");
-  paint.mesh("paint", "#e8e4c9");
+  const meshes = [main.mesh("mainRoad", "#33363b"), small.mesh("smallRoad", "#45474c"), walk.mesh("walk", "#9a9a94"), paint.mesh("paint", "#e8e4c9")];
+  return () => meshes.forEach(m => m.dispose());
 }
 
 // এক টাইলের বিল্ডিং; ফেরত দেওয়া ফাংশন সব মুছে দেয়
@@ -132,16 +133,14 @@ export function buildBuildings(buildings: Building[]) {
 }
 
 export function buildCity() {
-  // মাটি ও এলাকার চার সীমানা
-  const edge = HALF + 3;
-  staticBox(edge * 2 + 4, 1, edge * 2 + 4, 0, -0.5, 0);
+  // মাটি ও পুরো এলাকার (ঢাকা মহানগর ঘিরে চৌকো) চার সীমানা
+  const { x0, z0, x1, z1 } = BOUNDS, w = x1 - x0, d = z1 - z0, cx = (x0 + x1) / 2, cz = (z0 + z1) / 2;
+  staticBox(w + 10, 1, d + 10, cx, -0.5, cz);
   for (const s of [-1, 1]) {
-    staticBox(2, 10, edge * 2 + 4, s * (edge + 1), 5, 0);
-    staticBox(edge * 2 + 4, 10, 2, 0, 5, s * (edge + 1));
-    box(0.4, 1.5, edge * 2, s * edge, 0.75, 0, "#b3261e");
-    box(edge * 2, 1.5, 0.4, 0, 0.75, s * edge, "#b3261e");
+    staticBox(2, 10, d + 10, cx + s * (w / 2 + 4), 5, cz);
+    staticBox(w + 10, 10, 2, cx, 5, cz + s * (d / 2 + 4));
+    box(0.4, 1.5, d + 6, cx + s * (w / 2 + 3), 0.75, cz, "#b3261e");
+    box(w + 6, 1.5, 0.4, cx, 0.75, cz + s * (d / 2 + 3), "#b3261e");
   }
-  box(HALF * 2 + 80, 1, HALF * 2 + 80, 0, -0.55, 0, "#8a8474");
-
-  buildRoads();
+  box(w + 80, 1, d + 80, cx, -0.55, cz, "#8a8474");
 }

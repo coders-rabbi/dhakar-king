@@ -8,7 +8,7 @@ import { loadTiles, updateTiles } from "./tiles";
 import { copySpotOnKey } from "./details";
 import { buildTraffic, updateTraffic, vehicles } from "./traffic";
 import { buildPedestrians, updatePedestrians } from "./pedestrians";
-import { buildSignals, ranRedLight, updateSignals } from "./signals";
+import { ranRedLight, updateSignals } from "./signals";
 import { bikeLean, createBikeBody, drive, gasPressed, me, placeBike } from "./player";
 import { initPhysics } from "./physics";
 import { copPosition, updatePolice, violate, wanted } from "./police";
@@ -19,6 +19,7 @@ import { pathTo } from "./roadGraph";
 import type { P } from "./config";
 import { riding, target, targetName, updatePassenger } from "./passenger";
 import { follow } from "./camera";
+import { streetName } from "./map";
 import { say, updateHud } from "./hud";
 import { loaded, loading } from "./loading";
 import { showIntro } from "./intro";
@@ -26,7 +27,7 @@ import { showIntro } from "./intro";
 await loading("physics", 0, 1);
 await initPhysics();
 // শহর সাজানোর ধাপগুলো; প্রতিটার পরে লোডিং পর্দা এগোয়
-const build = [buildCity, createBikeBody, () => copySpotOnKey(me), buildBillboards, buildSignals, buildLandmarks, buildTraffic, buildPedestrians];
+const build = [buildCity, createBikeBody, () => copySpotOnKey(me), buildBillboards, buildLandmarks, buildTraffic, buildPedestrians];
 for (let i = 0; i < build.length; i++) {
   await loading("city", i, build.length);
   build[i]();
@@ -86,7 +87,9 @@ function update(dt: number) {
   updateHud(dt, { kmh, money, wanted, riding, distance, fps: engine.getFps(), place: riding ? targetName : null });
 }
 
-say("মিরপুর-১০ · হলুদ আলোর কাছে গিয়ে থামুন, যাত্রী তুলুন");
+// শুরুর জায়গার নাম: গোলচত্বরের কাছে হলে মিরপুর-১০, নইলে রাস্তার নাম
+const startPlace = Math.hypot(me.x, me.z) < 300 ? "মিরপুর-১০" : streetName(me, 40) ?? "ঢাকা";
+say(`${startPlace} · হলুদ আলোর কাছে গিয়ে থামুন, যাত্রী তুলুন`);
 engine.runRenderLoop(() => {
   // বড় ম্যাপ খোলা থাকলে খেলা ও ফিজিক্স থেমে থাকে, সাইরেন চুপ
   if (bigMapOpen()) {

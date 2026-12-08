@@ -1,17 +1,16 @@
 // মিনি ম্যাপে ক্লিক করলে বড় ম্যাপ: উত্তর ওপরে, রাস্তা-বিল্ডিং-জায়গার নাম, টেনে সরানো ও বড়-ছোট করা যায়
 // খোলা থাকলে খেলা থেমে থাকে (main.ts)। কোনো জায়গায় ক্লিক করলে সেখানকার নাম ওপরে দেখায়
-import data from "./data/mirpur10.json";
+// পুরো ঢাকা দেখা যায়: দূর থেকে শুধু বড় রাস্তা, কাছে এলে সব রাস্তা, আরও কাছে বিল্ডিং (টাইল ধরে আনা)
 import details from "./data/details.json";
 import type { P } from "./config";
 import { $ } from "./dom";
-import { HALF, KIND_COLORS, TILE, roads, type Building, type Road } from "./map";
+import { BOUNDS, KIND_COLORS, TILE, boundary, buildingTiles, inBounds, metro, roads, roadsIn, streetNames, streets, type Building, type Road } from "./map";
 
 // route = যাত্রী/গন্তব্য পর্যন্ত রাস্তা ধরে পথ; place = গন্তব্যের রাস্তার নাম
 export type Marks = { me: P & { a: number }; target: P; riding: boolean; police: P | null; clock: number; route: P[]; place: string | null };
 
 const CIRCLE = { name: "মিরপুর-১০ গোলচত্বর", x: -0.6, z: 1.4 };
 const KIND_NAMES: Record<string, string> = { mosque: "মসজিদ", school: "শিক্ষাপ্রতিষ্ঠান", health: "হাসপাতাল/স্বাস্থ্য", market: "দোকান/মার্কেট", church: "গির্জা" };
-const streets = data.streets as [string, number, number, number][];
 const FONT = "system-ui, sans-serif";
 
 const box = $("bigmap");
@@ -21,27 +20,51 @@ const info = $("bmInfo");
 
 let marks: Marks | null = null;
 let scale = 1, cx = 0, cz = 0; // পিক্সেল প্রতি মিটার, আর পর্দার মাঝে কোন জায়গা
+const MIN_SCALE = 0.02; // সবচেয়ে দূর থেকে: পুরো ঢাকা এক পর্দায়
 
-// সব টাইলের বিল্ডিং, প্রথমবার খোলার সময় একবার আনা
+// দেখা অংশের টাইলের বিল্ডিং, দরকার হলে আনা (একবার আনা টাইল মনে থাকে)
 type Place = { b: Building; x: number; z: number; x0: number; z0: number; x1: number; z1: number };
-let places: Place[] = [];
-let loading: Promise<void> | null = null;
-function loadBuildings() {
-  const keys: string[] = [];
-  for (let i = -HALF / TILE; i < HALF / TILE; i++) for (let j = -HALF / TILE; j < HALF / TILE; j++) keys.push(`${i}_${j}`);
-  return Promise.all(keys.map(async key => {
-    const res = await fetch(`${import.meta.env.BASE_URL}map/tiles/${key}.json`).catch(() => null);
-    if (!res?.ok || !res.headers.get("content-type")?.includes("json")) return [];
-    return (await res.json()) as Building[];
-  })).then(lists => {
-    places = lists.flat().map(b => {
-      const xs = b[1].map(p => p[0]), zs = b[1].map(p => p[1]);
-      return { b, x: xs.reduce((s, v) => s + v, 0) / xs.length, z: zs.reduce((s, v) => s + v, 0) / zs.length,
-        x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
-    });
-    draw();
-  });
+const placeTiles = new Map<string, Place[] | null>(); // null = আনা চলছে
+const BUILDINGS_FROM = 0.5; // px/m: এর চেয়ে কাছ থেকে দেখলে বিল্ডিং
+function placesIn(v: { x0: number; z0: number; x1: number; z1: number }) {
+  const out: Place[] = [];
+  if (scale < BUILDINGS_FROM) return out;
+  for (let i = Math.floor(v.x0 / TILE); i <= Math.floor(v.x1 / TILE); i++)
+    for (let j = Math.floor(v.z0 / TILE); j <= Math.floor(v.z1 / TILE); j++) {
+      const key = `${i}_${j}`;
+      if (!buildingTiles.has(key)) continue;
+      const list = placeTiles.get(key);
+      if (list) out.push(...list);
+      else if (list === undefined) fetchTile(key);
+    }
+  return out;
 }
+function fetchTile(key: string) {
+  placeTiles.set(key, null);
+  fetch(`${import.meta.env.BASE_URL}map/tiles/${key}.json`)
+    .then(res => (res.ok ? (res.json() as Promise<Building[]>) : []))
+    .catch(() => [] as Building[])
+    .then(list => {
+      placeTiles.set(key, list.map(b => {
+        const xs = b[1].map(p => p[0]), zs = b[1].map(p => p[1]);
+        return { b, x: xs.reduce((s, v) => s + v, 0) / xs.length, z: zs.reduce((s, v) => s + v, 0) / zs.length,
+          x0: Math.min(...xs), z0: Math.min(...zs), x1: Math.max(...xs), z1: Math.max(...zs) };
+      }));
+      redraw();
+    });
+}
+// অনেক টাইল একসাথে এলে একবারই আঁকা
+let pending = 0;
+const redraw = () => (pending ||= requestAnimationFrame(() => {
+  pending = 0;
+  draw();
+}));
+
+const walk = (r: Road) => r.kind === "footway" || r.kind === "path";
+const main = (r: Road) => /^(trunk|primary|secondary|tertiary)/.test(r.kind);
+const major = roads.filter(r => /^(trunk|primary|secondary)/.test(r.kind)); // দূর থেকে শুধু এগুলো
+const ALL_ROADS_FROM = 0.3; // px/m: এর চেয়ে কাছ থেকে দেখলে সব রাস্তা
+let shown: Place[] = []; // শেষবার আঁকা বিল্ডিং (ক্লিকে নাম খুঁজতে)
 
 const sx = (x: number) => canvas.clientWidth / 2 + (x - cx) * scale;
 const sy = (z: number) => canvas.clientHeight / 2 - (z - cz) * scale;
@@ -60,9 +83,14 @@ function draw() {
 
   // এখান থেকে মিটারে আঁকা (z ওপরের দিকে)
   g.setTransform(dpr * scale, 0, 0, -dpr * scale, dpr * (w / 2 - cx * scale), dpr * (h / 2 + cz * scale));
-  g.fillStyle = "#33402f";
-  g.fillRect(-HALF, -HALF, HALF * 2, HALF * 2);
+  g.fillStyle = "#2a3327"; // চৌকো খেলার এলাকা
+  g.fillRect(BOUNDS.x0, BOUNDS.z0, BOUNDS.x1 - BOUNDS.x0, BOUNDS.z1 - BOUNDS.z0);
+  g.fillStyle = "#33402f"; // ঢাকা মহানগর
+  g.beginPath();
+  for (const ring of boundary) ring.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z)));
+  g.fill("evenodd");
   const view = { x0: worldAt(0, 0).x, x1: worldAt(w, 0).x, z0: worldAt(0, h).z, z1: worldAt(0, 0).z };
+  const places = (shown = placesIn(view));
 
   for (const p of places) {
     if (p.x1 < view.x0 || p.x0 > view.x1 || p.z1 < view.z0 || p.z0 > view.z1) continue;
@@ -73,27 +101,38 @@ function draw() {
   }
 
   g.lineCap = "round";
-  const walk = (r: Road) => r.kind === "footway" || r.kind === "path";
-  const main = (r: Road) => /^(trunk|primary|secondary|tertiary)/.test(r.kind);
+  // একই রং আর প্রস্থের রাস্তা এক path-এ (হাজারো রাস্তা দ্রুত আঁকতে)
   const lines = (list: Road[], color: string, least: number) => {
     g.strokeStyle = color;
+    const byWidth = new Map<number, Road[]>();
     for (const r of list) {
       if (Math.max(r.ax, r.bx) < view.x0 || Math.min(r.ax, r.bx) > view.x1 || Math.max(r.az, r.bz) < view.z0 || Math.min(r.az, r.bz) > view.z1) continue;
-      g.lineWidth = Math.max(least / scale, r.w);
+      const width = Math.max(least / scale, r.w);
+      const group = byWidth.get(width);
+      if (group) group.push(r);
+      else byWidth.set(width, [r]);
+    }
+    for (const [width, group] of byWidth) {
+      g.lineWidth = width;
       g.beginPath();
-      g.moveTo(r.ax, r.az);
-      g.lineTo(r.bx, r.bz);
+      for (const r of group) {
+        g.moveTo(r.ax, r.az);
+        g.lineTo(r.bx, r.bz);
+      }
       g.stroke();
     }
   };
-  if (scale >= 1) lines(roads.filter(walk), "#5d6658", 1);
-  lines(roads.filter(r => !walk(r) && !main(r)), "#8a9099", 1.5);
-  lines(roads.filter(main), "#e4e6ea", 3);
+  if (scale >= ALL_ROADS_FROM) {
+    const near = roadsIn(view.x0, view.z0, view.x1, view.z1, 0);
+    if (scale >= 1) lines(near.filter(walk), "#5d6658", 1);
+    lines(near.filter(r => !walk(r) && !main(r)), "#8a9099", 1.5);
+    lines(near.filter(main), "#e4e6ea", 3);
+  } else lines(major, "#e4e6ea", 1.6);
   g.strokeStyle = "#e0782a"; // মেট্রো লাইন
   g.lineWidth = 3 / scale;
   g.setLineDash([8 / scale, 5 / scale]);
   g.beginPath();
-  data.metro.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z)));
+  metro.forEach(([x, z], i) => (i ? g.lineTo(x, z) : g.moveTo(x, z)));
   g.stroke();
   g.setLineDash([]);
 
@@ -163,7 +202,14 @@ function draw() {
   for (const d of details as { name: string; kind?: string; x: number; z: number }[])
     spot(d.name, sx(d.x), sy(d.z), KIND_COLORS[d.kind ?? ""] ?? "#4fc3f7", 13);
   const streetSize = scale >= 1.5 ? 13 : 12;
-  for (const [name, x, z, angle] of streets) text(name, sx(x), sy(z), streetSize, "#fff3c4", angle);
+  if (scale >= 0.15) {
+    let tried = 0; // দূর থেকে হাজারো নাম, তাই কিছু চেষ্টার পর থামা
+    for (const [name, x, z, angle] of streets) {
+      if (x < view.x0 || x > view.x1 || z < view.z0 || z > view.z1) continue;
+      text(streetNames[name], sx(x), sy(z), streetSize, "#fff3c4", angle);
+      if (++tried > 600) break;
+    }
+  }
   if (scale >= 0.6)
     for (const p of places) if (p.b[2]) spot(p.b[2], sx(p.x), sy(p.z), KIND_COLORS[p.b[3] ?? ""] ?? "#b0bec5");
 }
@@ -227,23 +273,23 @@ function nameAt(p: P) {
   const own = (details as { name: string; x: number; z: number }[]).find(d => near(d, 14 / scale + 6));
   if (own) return own.name;
   if (near(CIRCLE, 30)) return CIRCLE.name;
-  const hit = places.find(q => p.x >= q.x0 && p.x <= q.x1 && p.z >= q.z0 && p.z <= q.z1 && inside(q.b[1], p.x, p.z));
+  const hit = shown.find(q => p.x >= q.x0 && p.x <= q.x1 && p.z >= q.z0 && p.z <= q.z1 && inside(q.b[1], p.x, p.z));
   if (hit?.b[2]) return hit.b[2] + (hit.b[3] ? ` · ${KIND_NAMES[hit.b[3]]}` : "");
   let best = -1, bestD = Math.max(8, 10 / scale);
-  roads.forEach((r, i) => {
+  for (const r of roadsIn(p.x, p.z, p.x, p.z, bestD + 12)) {
     const t = Math.max(0, Math.min(r.len, (p.x - r.ax) * r.dx + (p.z - r.az) * r.dz));
     const d = Math.hypot(p.x - r.ax - r.dx * t, p.z - r.az - r.dz * t) - r.w / 2;
-    if (d < bestD && data.segmentName[i] >= 0) [best, bestD] = [i, d];
-  });
-  if (best >= 0) return data.streetNames[data.segmentName[best]];
+    if (d < bestD && r.name >= 0) [best, bestD] = [r.name, d];
+  }
+  if (best >= 0) return streetNames[best];
   if (hit) return KIND_NAMES[hit.b[3] ?? ""] ?? "বিল্ডিং (নাম জানা নেই)";
-  if (Math.abs(p.x) > HALF || Math.abs(p.z) > HALF) return "খেলার এলাকার বাইরে";
+  if (!inBounds(p)) return "খেলার এলাকার বাইরে";
   return "এই জায়গার নাম জানা নেই";
 }
 
 function zoom(by: number, px = canvas.clientWidth / 2, py = canvas.clientHeight / 2) {
   const at = worldAt(px, py);
-  scale = Math.min(4, Math.max(0.25, scale * by));
+  scale = Math.min(4, Math.max(MIN_SCALE, scale * by));
   // কার্সারের নিচের জায়গা একই জায়গায় থাকে
   cx = at.x - (px - canvas.clientWidth / 2) / scale;
   cz = at.z + (py - canvas.clientHeight / 2) / scale;
@@ -257,10 +303,9 @@ export function openBigMap(m: Marks) {
   // নিজের জায়গা আর যাত্রী/গন্তব্য দুটোই যেন দেখা যায়
   const w = canvas.clientWidth, h = canvas.clientHeight;
   const dx = Math.abs(m.target.x - m.me.x), dz = Math.abs(m.target.z - m.me.z);
-  scale = Math.min(1.5, Math.max(0.25, Math.min((w - 120) / (dx || 1), (h - 140) / (dz || 1))));
+  scale = Math.min(1.5, Math.max(MIN_SCALE, Math.min((w - 120) / (dx || 1), (h - 140) / (dz || 1))));
   cx = (m.me.x + m.target.x) / 2;
   cz = (m.me.z + m.target.z) / 2;
-  loading ??= loadBuildings();
   draw();
 }
 

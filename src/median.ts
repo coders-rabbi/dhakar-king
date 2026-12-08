@@ -6,9 +6,9 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import type { P } from "./config";
-import { nearestRoad, roads, roadsIn, type Road } from "./map";
+import { nearestRoad, roadsIn, type Road } from "./map";
 import { nearPillar } from "./landmarks";
-import { signals } from "./signals";
+import { signalsNear } from "./signals";
 import { staticMesh } from "./physics";
 import { mat, scene } from "./scene";
 
@@ -21,7 +21,8 @@ const EVERY = 60; // m: দুই বিলবোর্ডের দূরত্
 
 type Piece = P & { a: number };
 
-const big = roads.filter(r => /^(trunk|primary|secondary|tertiary)(?!_link)/.test(r.kind));
+const isBig = (r: Road) => /^(trunk|primary|secondary|tertiary)(?!_link)/.test(r.kind);
+const CHUNK = 250; // m: ডিভাইডারের হিসাব টাইল ধরে, দরকার হলে (খেলার মাঝে বড় আটকে যাওয়া এড়াতে ছোট)
 
 // r-এর ডানে (বাংলাদেশে মাঝখানটা ডানে) উল্টোমুখী লেন থাকলে দুটোর মাঝবিন্দু
 function between(p: P, r: Road, close: Road[]): P | null {
@@ -39,27 +40,32 @@ function between(p: P, r: Road, close: Road[]): P | null {
   return best === null ? null : { x: p.x + (nx * best) / 2, z: p.z + (nz * best) / 2 };
 }
 
-function findPieces() {
+function findPieces(cx0: number, cz0: number) {
   const pieces: Piece[] = [];
+  const inChunk = (p: P) => p.x >= cx0 && p.x < cx0 + CHUNK && p.z >= cz0 && p.z < cz0 + CHUNK;
+  // একই রাস্তার অংশগুলো পরপর, যাতে টুকরোর ফাঁক (carry) এক অংশ থেকে পরেরটায় যায়
+  const big = roadsIn(cx0, cz0, cx0 + CHUNK, cz0 + CHUNK, 10).filter(isBig).sort((a, b) => a.id - b.id);
   const grid = new Set<string>(); // একই জায়গায় দুবার না বসাতে
   const cell = (p: P) => Math.round(p.x / STEP) + "," + Math.round(p.z / STEP);
   let carry = 0;
   for (const r of big) {
     const close = roadsIn(Math.min(r.ax, r.bx), Math.min(r.az, r.bz), Math.max(r.ax, r.bx), Math.max(r.az, r.bz), 40)
       .filter(o => o.kind !== "footway" && o.kind !== "path");
-    const opposite = close.filter(o => big.includes(o));
+    const opposite = close.filter(isBig);
     for (; carry < r.len; carry += STEP) {
       const on = { x: r.ax + r.dx * carry, z: r.az + r.dz * carry };
       const p = r.oneway ? between(on, r, opposite) : on;
-      if (!p) continue;
+      if (!p || !inChunk(p)) continue;
       // অন্য রাস্তা যেখানে কেটে বা এসে মিশেছে সেখানে ফাঁকা, যাতে পার হওয়া যায়
       const crossing = close.some(o => {
+        // অনেক দূরের রাস্তা আগেই বাদ (মাপা ধীর)
+        if (p.x < Math.min(o.ax, o.bx) - 8 || p.x > Math.max(o.ax, o.bx) + 8 || p.z < Math.min(o.az, o.bz) - 8 || p.z > Math.max(o.az, o.bz) + 8) return false;
         const parallel = Math.abs(o.dx * r.dx + o.dz * r.dz) > 0.85;
         const { distance } = nearestRoad(p, [o]);
         return parallel ? o !== r && r.oneway && distance < 2 : distance < o.w / 2 + 0.4;
       });
       if (crossing) continue;
-      if (Math.hypot(p.x, p.z) < 36 || signals.some(s => Math.hypot(s.x - p.x, s.z - p.z) < 7)) continue;
+      if (Math.hypot(p.x, p.z) < 36 || signalsNear(p, 7).length) continue;
       const near = [-1, 0, 1].some(i => [-1, 0, 1].some(j => grid.has(cell({ x: p.x + i * STEP, z: p.z + j * STEP }))));
       // নিজের রাস্তার আগের টুকরো ছাড়া অন্য কিছু কাছে থাকলে সেটা উল্টো লেন থেকে আগেই বসানো
       const last = pieces[pieces.length - 1];
@@ -72,18 +78,23 @@ function findPieces() {
   return pieces;
 }
 
-let layout: { pieces: Piece[]; boards: Piece[] } | undefined;
+type Layout = { pieces: Piece[]; boards: Piece[] };
+const layouts = new Map<string, Layout>();
 
-// প্রথম টাইলের সময় একবার হিসাব (ততক্ষণে মেট্রোর পিলার বসে গেছে)
-function plan() {
-  if (layout) return layout;
-  const pieces = findPieces();
+// টাইল যে এলাকায় তার হিসাব, প্রথমবার দরকারের সময় একবার (ততক্ষণে মেট্রোর পিলার বসে গেছে)
+function plan(x: number, z: number) {
+  const cx0 = Math.floor(x / CHUNK) * CHUNK, cz0 = Math.floor(z / CHUNK) * CHUNK, key = cx0 + "," + cz0;
+  const done = layouts.get(key);
+  if (done) return done;
+  const pieces = findPieces(cx0, cz0);
   // বিলবোর্ডের জায়গা: ডিভাইডারের ওপর, পিলার থেকে দূরে
   const boards: Piece[] = [];
   for (const p of pieces) {
     if (!nearPillar(p, 5) && !boards.some(b => Math.hypot(b.x - p.x, b.z - p.z) < EVERY)) boards.push(p);
   }
-  return (layout = { pieces, boards });
+  const layout = { pieces, boards };
+  layouts.set(key, layout);
+  return layout;
 }
 
 const adMats = new Map<number, StandardMaterial>();
@@ -112,7 +123,7 @@ function block(p: Piece, w: number, h: number, d: number, y: number) {
 // এক টাইলের ডিভাইডার ও বিলবোর্ড; ফেরত দেওয়া ফাংশন সব মুছে দেয়
 export function buildMedian(x0: number, z0: number, size: number) {
   const inside = (p: P) => p.x >= x0 && p.x < x0 + size && p.z >= z0 && p.z < z0 + size;
-  const { pieces, boards } = plan();
+  const { pieces, boards } = plan(x0 + size / 2, z0 + size / 2);
   const mine = pieces.filter(inside);
 
   // হলুদ-কালো পালা করে; জায়গা থেকে রং, তাই আবার লোড হলেও একই

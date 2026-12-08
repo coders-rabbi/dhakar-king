@@ -1,8 +1,10 @@
-// ম্যাপ টাইল: বাইকের কাছের টাইলের বিল্ডিং, সাইনবোর্ড, গাছ লোড হয়, দূরেরটা মুছে যায়
-// রাস্তা, সিগন্যাল ও মেট্রো সব সময় থাকে (map.ts, city.ts)
+// ম্যাপ টাইল: বাইকের কাছের টাইলের রাস্তা, বিল্ডিং, সিগন্যাল, জেব্রা, সাইনবোর্ড, গাছ লোড হয়, দূরেরটা মুছে যায়
+// রাস্তার হিসাব (map.ts) পুরো শহরের সব সময় থাকে, শুধু আঁকা হয় কাছেরটা
 import type { P } from "./config";
-import { HALF, TILE, type Building } from "./map";
-import { buildBuildings } from "./city";
+import { TILE, buildingTiles, tileKeys, type Building } from "./map";
+import { buildBuildings, buildRoads } from "./city";
+import { buildSignals } from "./signals";
+import { buildCrossings } from "./pedestrians";
 import { buildNames } from "./names";
 import { buildDetails } from "./details";
 import { buildMedian } from "./median";
@@ -22,9 +24,10 @@ const gap = (p: P, i: number, j: number) => Math.hypot(
 // লোড করা দরকার এমন টাইল, কাছেরটা আগে
 function missing(p: P) {
   const list: [number, number][] = [];
-  const last = Math.ceil(HALF / TILE);
-  for (let i = -last; i < last; i++) for (let j = -last; j < last; j++) {
-    if (!tiles.has(i + "_" + j) && gap(p, i, j) < LOAD) list.push([i, j]);
+  const reach = Math.ceil(LOAD / TILE) + 1, ci = Math.floor(p.x / TILE), cj = Math.floor(p.z / TILE);
+  for (let i = ci - reach; i <= ci + reach; i++) for (let j = cj - reach; j <= cj + reach; j++) {
+    const key = i + "_" + j;
+    if (tileKeys.has(key) && !tiles.has(key) && gap(p, i, j) < LOAD) list.push([i, j]);
   }
   return list.sort((a, b) => gap(p, ...a) - gap(p, ...b));
 }
@@ -35,9 +38,10 @@ async function load([i, j]: [number, number], smooth = false) {
   const tile: Tile = { buildings: [] };
   tiles.set(key, tile);
   try {
-    const res = await fetch(`${import.meta.env.BASE_URL}map/tiles/${key}.json`);
-    // ফাইল না থাকলে dev server HTML পাঠায়: ওই টাইলে বিল্ডিং নেই
-    if (res.ok && res.headers.get("content-type")?.includes("json")) tile.buildings = await res.json();
+    if (buildingTiles.has(key)) {
+      const res = await fetch(`${import.meta.env.BASE_URL}map/tiles/${key}.json`);
+      if (res.ok && res.headers.get("content-type")?.includes("json")) tile.buildings = await res.json();
+    }
   } catch {
     tiles.delete(key); // নেটওয়ার্ক ত্রুটি: পরে আবার চেষ্টা
     return;
@@ -45,12 +49,16 @@ async function load([i, j]: [number, number], smooth = false) {
   if (tiles.get(key) !== tile) return;
   // পাশের টাইলের বিল্ডিংয়েও যেন গাছ না বসে
   const around = [...tiles.values()].flatMap(t => t.buildings);
+  const x0 = i * TILE, z0 = j * TILE;
   const steps = [
+    () => buildRoads(x0, z0, TILE),
+    () => buildSignals(x0, z0, TILE),
+    () => buildCrossings(x0, z0, TILE),
     () => buildBuildings(tile.buildings),
     () => buildNames(tile.buildings),
-    () => buildProps(i * TILE, j * TILE, TILE, around),
-    () => buildDetails(i * TILE, j * TILE, TILE),
-    () => buildMedian(i * TILE, j * TILE, TILE),
+    () => buildProps(x0, z0, TILE, around),
+    () => buildDetails(x0, z0, TILE),
+    () => buildMedian(x0, z0, TILE),
   ];
   const removers: (() => void)[] = [];
   for (const build of steps) {

@@ -10,7 +10,7 @@ import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/core/Meshes/instancedMesh";
 import { parts, type ModelName } from "./assets";
 import type { P } from "./config";
-import { nodes, type Link } from "./roadGraph";
+import { nodes, nodesNear, type Link } from "./roadGraph";
 import { ranRedLight } from "./signals";
 import { peopleOnRoad } from "./pedestrians";
 import { scene } from "./scene";
@@ -37,7 +37,7 @@ const TYPES = [
 }[];
 
 const between = ([a, b]: number[]) => a + Math.random() * (b - a);
-const PARKED = { x: 5000, z: 5000 }; // না থাকা গাড়ি এখানে (ফিজিক্স বডিও সাথে সরে যায়)
+const PARKED = { x: 90000, z: 90000 }; // না থাকা গাড়ি এখানে, ম্যাপের অনেক বাইরে (ফিজিক্স বডিও সাথে সরে যায়)
 
 type Vehicle = {
   root: TransformNode; type: (typeof TYPES)[number];
@@ -61,9 +61,10 @@ function goal(v: Vehicle) {
 
 // খেলোয়াড় থেকে দূরে কোনো রাস্তায় নতুন করে বসানো
 function respawn(v: Vehicle) {
-  const close = nodes.map((_, i) => i).filter(i => Math.hypot(nodes[i].x - me.x, nodes[i].z - me.z) < AROUND - 40);
+  const close = nodesNear(me, AROUND - 40);
+  if (!close.length) return;
   for (let tries = 0; tries < 200; tries++) {
-    const from = close[Math.floor(Math.random() * close.length)] ?? Math.floor(Math.random() * nodes.length);
+    const from = close[Math.floor(Math.random() * close.length)];
     const options = nodes[from].links.filter(l => fits(v.type, l));
     if (!options.length) continue;
     v.from = from;

@@ -6,7 +6,7 @@ import { box, mat } from "./scene";
 import { say } from "./hud";
 import { me, stopBike } from "./player";
 import { firstHit } from "./physics";
-import { nodes, routeTo, segmentAt, type Route } from "./roadGraph";
+import { distOf, nodes, routeTo, segmentAt, type Route } from "./roadGraph";
 
 const police = bikeModel({ paint: "#f5f5f5", shirt: "#1c3d2e", helmet: "#f5f5f5" });
 const siren = box(0.22, 0.16, 0.22, 0, 1.0, -0.9, "#1565c0", police);
@@ -19,16 +19,17 @@ export let wanted = 0;
 export const copPosition = (): P => cop;
 
 const gap = (a: P, b: P) => Math.hypot(a.x - b.x, a.z - b.z);
+const CHASE = 2000; // m: এর চেয়ে বেশি রাস্তা-দূরত্বের মোড় পথ খোঁজায় ধরা হয় না
 
 // মাঝে কোনো দেয়াল নেই (বাইক ও গাড়ি ray-তে ধরা পড়ে না)
 const visible = (a: P, b: P) => !firstHit(new Vector3(a.x, 0.6, a.z), new Vector3(b.x, 0.6, b.z));
 
 // খেলোয়াড় থেকে রাস্তা ধরে 40–70 m দূরের মোড়, সম্ভব হলে পেছনে
 function spawn() {
-  route = routeTo(me);
+  route = routeTo(me, CHASE);
   const behind = (i: number) => (nodes[i].x - me.x) * Math.sin(me.a) + (nodes[i].z - me.z) * Math.cos(me.a) < 0;
-  const reachable = nodes.map((_, i) => i).filter(i => Number.isFinite(route.dist[i]));
-  const score = (i: number) => Math.abs(route.dist[i] - 55) + (behind(i) ? 0 : 40);
+  const reachable = [...route.dist.keys()];
+  const score = (i: number) => Math.abs(distOf(route, i) - 55) + (behind(i) ? 0 : 40);
   const at = reachable.reduce((best, i) => (score(i) < score(best) ? i : best), reachable[0]);
   Object.assign(cop, { x: nodes[at].x, z: nodes[at].z, from: at, to: at });
   replan = 0;
@@ -53,7 +54,7 @@ function endChase() {
 }
 
 // বাকি পথের প্রান্ত থেকে খেলোয়াড় পর্যন্ত দূরত্ব যেটায় কম সেটাই লক্ষ্য
-const via = (i: number) => gap(cop, nodes[i]) + route.dist[i];
+const via = (i: number) => gap(cop, nodes[i]) + distOf(route, i);
 
 function move(step: number) {
   let dx = 0, dz = 0;
@@ -89,7 +90,7 @@ export function updatePolice(dt: number, clock: number, kmh: number) {
   if (wanted === 0) return 0;
   if ((replan -= dt) <= 0) {
     replan = 0.5;
-    route = routeTo(me);
+    route = routeTo(me, CHASE);
     // খেলোয়াড় উল্টো দিকে গেলে মাঝপথেই ঘুরে যায়
     if (cop.from !== cop.to && via(cop.from) < via(cop.to)) [cop.from, cop.to] = [cop.to, cop.from];
     // রাস্তার বাইরে সরাসরি গিয়ে থাকলে কাছের অংশে ফেরা

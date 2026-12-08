@@ -3,7 +3,7 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import type { P } from "./config";
-import { onRoad, roads, start } from "./map";
+import { onRoad, roadsIn, start } from "./map";
 import { box, scene } from "./scene";
 
 // লেখা বদলাতে এই তালিকা বদলান
@@ -12,7 +12,7 @@ const ADS = ["Test-name Rides", "হেলমেট পরুন", "এখান
 export function buildBillboards() {
   const placed: P[] = [];
   // বড় রাস্তার ধারে, একটা থেকে আরেকটা অন্তত 100 m দূরে; শুরুর কাছেরটা আগে
-  const spots = roads
+  const spots = roadsIn(start.x - 1500, start.z - 1500, start.x + 1500, start.z + 1500, 0)
     .filter(r => r.kind === "primary")
     .map(r => ({ r, p: onRoad(r, 0.5, r.w / 2 + 1.5) }))
     .sort((a, b) => Math.hypot(a.p.x - start.x, a.p.z - start.z) - Math.hypot(b.p.x - start.x, b.p.z - start.z));
