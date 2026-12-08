@@ -7,6 +7,10 @@ import { buildSignals } from "./signals";
 import { buildCrossings } from "./pedestrians";
 import { buildNames } from "./names";
 import { buildDetails } from "./details";
+import { buildCompounds, tweakBuildings } from "./compounds";
+import { buildShops } from "./shops";
+import { buildZebras } from "./zebras";
+import { buildMetro } from "./metro";
 import { buildMedian } from "./median";
 import { buildProps } from "./props";
 
@@ -40,7 +44,7 @@ async function load([i, j]: [number, number], smooth = false) {
   try {
     if (buildingTiles.has(key)) {
       const res = await fetch(`${import.meta.env.BASE_URL}map/tiles/${key}.json`);
-      if (res.ok && res.headers.get("content-type")?.includes("json")) tile.buildings = await res.json();
+      if (res.ok && res.headers.get("content-type")?.includes("json")) tile.buildings = tweakBuildings(await res.json());
     }
   } catch {
     tiles.delete(key); // নেটওয়ার্ক ত্রুটি: পরে আবার চেষ্টা
@@ -54,11 +58,15 @@ async function load([i, j]: [number, number], smooth = false) {
     () => buildRoads(x0, z0, TILE),
     () => buildSignals(x0, z0, TILE),
     () => buildCrossings(x0, z0, TILE),
+    () => buildZebras(x0, z0, TILE),
     () => buildBuildings(tile.buildings),
     () => buildNames(tile.buildings),
     () => buildProps(x0, z0, TILE, around),
     () => buildDetails(x0, z0, TILE),
+    () => buildCompounds(x0, z0, TILE),
+    () => buildShops(x0, z0, TILE),
     () => buildMedian(x0, z0, TILE),
+    () => buildMetro(x0, z0, TILE),
   ];
   const removers: (() => void)[] = [];
   for (const build of steps) {

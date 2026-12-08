@@ -2,19 +2,19 @@
 // আগে Geofabrik-এর বাংলাদেশ ফাইল থেকে ঢাকা কাটা:  python scripts/extract-dhaka.py bangladesh-latest.osm.pbf dhaka.ndjson
 // তারপর:  node --max-old-space-size=8192 scripts/fetch-osm.mjs dhaka.ndjson
 // ফল (সব public/map/-এ, খেলা চলার সময় আনা হয়):
-//   meta.json  = সীমানা, টাইলের তালিকা, রাস্তার নাম ও লেবেল, সিগন্যাল, মেট্রো
+//   meta.json  = কেন্দ্র (origin), সীমানা, টাইলের তালিকা, রাস্তার নাম ও লেবেল, সিগন্যাল, মেট্রোর পুরো লাইন
 //   roads.bin  = সব রাস্তার অংশ (বাইনারি, map.ts পড়ে)
 //   tiles/*.json = ২৫০ মি টাইলে বিল্ডিং
 // ডেটা © OpenStreetMap contributors, ODbL
 import { createReadStream, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createInterface } from "node:readline";
+import { metroLine } from "./metro-line.mjs";
 
 const SOURCE = process.argv[2];
 if (!SOURCE) throw new Error("ব্যবহার: node scripts/fetch-osm.mjs dhaka.ndjson");
 const TILE = 250;
 const BUFFER = 300; // ঢাকা মহানগরের সীমানার বাইরে এতটুকু পর্যন্ত টাইল রাখা
 const SPLIT = 100; // এর চেয়ে লম্বা রাস্তার অংশ ভেঙে ছোট (টাইলে আঁকা ও খোঁজা সহজ)
-const METRO_HALF = 1000; // মেট্রো ভায়াডাক্ট শুধু মিরপুর-১০ এর ২×২ কিমিতে (landmarks.ts)
 const NEAR_LAT = 23.8069, NEAR_LON = 90.3687; // মিরপুর-১০
 const WIDTH = { trunk: 12, primary: 11, primary_link: 8, secondary: 10, secondary_link: 7, tertiary: 9, tertiary_link: 6, unclassified: 6, residential: 6, living_street: 5, service: 4, pedestrian: 4, footway: 2.5, path: 2.5 };
 const KINDS = Object.keys(WIDTH);
@@ -69,20 +69,6 @@ for (let i = Math.floor((bx0 - BUFFER) / TILE); i <= Math.floor((bx1 + BUFFER) /
   }
 const tileOf = (x, z) => `${Math.floor(x / TILE)}_${Math.floor(z / TILE)}`;
 log("টাইল", included.size, `(${(included.size * TILE * TILE / 1e6).toFixed(0)} বর্গকিমি)`);
-
-// রেখাংশকে মিরপুর-১০ এর বর্গের ভেতরে ছাঁটা (Liang–Barsky), শুধু মেট্রোর জন্য
-function clip(a, b, half) {
-  let t0 = 0, t1 = 1;
-  const d = [b[0] - a[0], b[1] - a[1]];
-  for (const i of [0, 1]) for (const [p, q] of [[-d[i], a[i] + half], [d[i], half - a[i]]]) {
-    if (p === 0) { if (q < 0) return null; continue; }
-    const t = q / p;
-    if (p < 0) t0 = Math.max(t0, t); else t1 = Math.min(t1, t);
-  }
-  if (t0 >= t1) return null;
-  const at = t => [r1(a[0] + d[0] * t), r1(a[1] + d[1] * t)];
-  return [at(t0), at(t1)];
-}
 
 // ২য় বার পড়া: রাস্তা, নামওয়ালা রাস্তা, মেট্রো, সিগন্যাল; বিল্ডিং পরে যাচাইয়ের জন্য জমা
 const segments = []; // [x1, z1, x2, z2, প্রস্থ, ধরন, সংযুক্ত, একমুখী]
@@ -253,30 +239,8 @@ for (const w of named) {
 
 const signals = signalsAll.filter(([x, z]) => included.has(tileOf(x, z)));
 
-// মেট্রো ভায়াডাক্টের মাঝরেখা: দুই লাইনের মাঝামাঝি, মিরপুর-১০ এর বর্গে ছাঁটা
-// শহরে লাইনটা অনেক টুকরোয়; বর্গের ভেতরে সবচেয়ে বেশি অংশ যে দুটোর (দুই দিকের লাইন), সেগুলো
-const insideLength = pts => pts.slice(1).reduce((s, p, i) => {
-  const c = clip(pts[i], p, METRO_HALF);
-  return s + (c ? Math.hypot(c[1][0] - c[0][0], c[1][1] - c[0][1]) : 0);
-}, 0);
-const [up, down] = subways.map(pts => [pts, insideLength(pts)]).filter(([, l]) => l > 0).sort((a, b) => b[1] - a[1]).map(([pts]) => pts);
-const middle = ([x, z]) => {
-  if (!down) return [x, z];
-  let best, bestD = Infinity;
-  for (let i = 1; i < down.length; i++) {
-    const [ax, az] = down[i - 1], dx = down[i][0] - ax, dz = down[i][1] - az;
-    const t = Math.max(0, Math.min(1, ((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz || 1)));
-    const q = [ax + dx * t, az + dz * t], d = Math.hypot(x - q[0], z - q[1]);
-    if (d < bestD) { best = q; bestD = d; }
-  }
-  return [r1((x + best[0]) / 2), r1((z + best[1]) / 2)];
-};
-const metro = [];
-for (let i = 1; i < (up?.length ?? 0); i++) {
-  const c = clip(up[i - 1], up[i], METRO_HALF);
-  if (!c) continue;
-  for (const p of c.map(middle)) if (String(p) !== String(metro.at(-1))) metro.push(p);
-}
+// মেট্রো ভায়াডাক্টের মাঝরেখা: পুরো লাইন, দুই দিকের লাইনের মাঝামাঝি (scripts/metro-line.mjs)
+const metro = metroLine(subways);
 
 // সীমানা বড় ম্যাপে আঁকার জন্য, ২০ মি-এর কম ফাঁকের বিন্দু বাদ
 const outline = boundary.map(pts => pts.filter((p, i) => i === 0 || i === pts.length - 1 ||
@@ -300,7 +264,7 @@ for (const [key, list] of Object.entries(tiles)) writeFileSync(`public/map/tiles
 writeFileSync("public/map/roads.bin", buf);
 const xs = [...included].map(k => +k.split("_")[0]), zs = [...included].map(k => +k.split("_")[1]);
 writeFileSync("public/map/meta.json", JSON.stringify({
-  tile: TILE, count: n, kinds: KINDS, widths: WIDTH,
+  origin: [lat0, lon0], tile: TILE, count: n, kinds: KINDS, widths: WIDTH,
   bounds: { x0: Math.min(...xs) * TILE, z0: Math.min(...zs) * TILE, x1: (Math.max(...xs) + 1) * TILE, z1: (Math.max(...zs) + 1) * TILE },
   tiles: [...included], buildingTiles: Object.keys(tiles), boundary: outline,
   signals, metro, streets, streetNames,

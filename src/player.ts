@@ -5,6 +5,7 @@ import { PhysicsShapeCapsule } from "@babylonjs/core/Physics/v2/physicsShape";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { start } from "./map";
+import { TOP_SPEED } from "./config";
 import { bikeModel, footDown } from "./bikeModel";
 import { scene } from "./scene";
 import { model } from "./assets";
@@ -59,9 +60,9 @@ function substep(h: number, turn: number) {
   let forward = vel.x * fx + vel.z * fz;
   let side = vel.x * fz - vel.z * fx;
 
-  forward += ((gas ? 12 : 0) - (brake ? 18 : 0) - forward * 0.4) * h;
+  forward += ((gas ? 13 : 0) - (brake ? 18 : 0) - forward * 0.3) * h;
   if (keys.Space) forward *= Math.max(0, 1 - 4 * h);
-  forward = Math.max(-5, Math.min(27, forward));
+  forward = Math.max(-5, Math.min(TOP_SPEED / 3.6, forward));
   side *= Math.exp(-(keys.Space ? 2.5 : 10) * h); // টায়ার গ্রিপ; Space চাপলে পিছলায়
 
   const vx = fx * forward + fz * side, vz = fz * forward - fx * side;

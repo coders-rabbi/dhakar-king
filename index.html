@@ -2,16 +2,16 @@
 <html lang="bn">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Test-name</title>
+<title>Dhakar King</title>
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="loading"><div class="ld-box"><div class="ld-title">Test-name</div><div id="ldText">লোড হচ্ছে…</div><div class="ld-bar"><div id="ldFill"></div></div><div id="ldStat">0%</div></div></div>
+<div id="loading"><div class="ld-box"><div class="ld-title">Dhakar King</div><div id="ldText">লোড হচ্ছে…</div><div class="ld-bar"><div id="ldFill"></div></div><div id="ldStat">0%</div></div></div>
 <div id="hud">
 <button class="hud-row hud-gear" id="settingsBtn" title="সেটিং"><span class="k"><span class="ic">⚙</span>সেটিং</span><span class="v">›</span></button>
 <div class="hud-row speed"><span class="k">গতি:</span><span class="v"><b id="hSpeed">০</b>কিমি/ঘন্টা</span></div>
 <div class="hud-bar"><div id="hSpeedBar"></div></div>
-<div class="hud-row money"><span class="k">আয়:</span><span class="v"><b id="hMoney">০</b>৳</span></div>
+<div class="hud-row money"><span class="k">ব্যালেন্স:</span><span class="v"><b id="hMoney">০</b>৳</span></div>
 <div class="hud-row goal" id="hGoal"><span class="k"><span class="dot"></span><span id="hGoalLabel">যাত্রী:</span></span><span class="v"><b id="hDist">০</b><span id="hDistUnit">মি</span></span></div>
 <div class="hud-place" id="hPlace"></div>
 <div class="hud-row wanted" id="hWantedBox"><span class="k">ওয়ান্টেড:</span><span class="v"><b id="hWanted">নেই</b></span></div>
@@ -19,12 +19,25 @@
 </div><div class="p" id="msg"></div><canvas id="minimap" width="140" height="140" title="বড় ম্যাপ খুলতে ক্লিক করুন"></canvas>
 <div id="settings" hidden>
 <div class="set-head"><b>⚙ সেটিংস</b><button id="setClose" title="বন্ধ">✕</button></div>
+<label class="set-row"><span>🏍 রাইড শেয়ার</span><input type="checkbox" id="setRides" class="switch"></label>
 <label class="set-row"><span>শব্দ</span><input type="checkbox" id="setSound" class="switch"></label>
 <div class="set-row"><span>জোর</span><input type="range" id="setVolume" min="0" max="100" step="5"><small id="volumeText">80%</small></div>
 <div class="set-row col"><span>ক্যামেরা ভিউ</span><div class="seg"><button data-view="chase">🏍 পেছন থেকে</button><button data-view="rider">👁 চালকের চোখে</button></div></div>
-<div class="set-keys">M = শব্দ চালু/বন্ধ · C = ভিউ বদল</div>
+<div class="set-keys">R = রাইড শেয়ার চালু/বন্ধ · M = শব্দ চালু/বন্ধ · C = ভিউ বদল</div>
 </div>
-<div id="intro" hidden><div class="intro-box" role="dialog" aria-labelledby="introTitle"><button id="introClose" title="বন্ধ (Esc)">✕</button><h2 id="introTitle">🏍 কীভাবে চালাবেন</h2><ul class="intro-keys"><li><span><kbd>W</kbd><kbd>↑</kbd></span><span>গতি বাড়ানো</span></li><li><span><kbd>S</kbd><kbd>↓</kbd></span><span>ব্রেক / পেছনে</span></li><li><span><kbd>A</kbd><kbd>D</kbd> <kbd>←</kbd><kbd>→</kbd></span><span>বাঁয়ে-ডানে ঘোরা</span></li><li><span><kbd>Space</kbd></span><span>থামা</span></li><li><span><kbd>P</kbd></span><span>জায়গার x, z কপি</span></li><li><span><kbd>M</kbd></span><span>শব্দ চালু/বন্ধ</span></li><li><span><kbd>C</kbd></span><span>ক্যামেরা ভিউ বদল</span></li></ul><p class="intro-tip">হলুদ আলোর কাছে থেমে যাত্রী তুলুন, সবুজ আলোয় নামিয়ে ভাড়া নিন। লাল বাতি ভাঙলে পুলিশ ধাওয়া করবে। মিনি ম্যাপে ক্লিক করলে বড় ম্যাপ।</p><button id="introGo">শুরু করুন</button></div></div>
+<div id="phone" hidden><div class="ph-notch"></div>
+<div class="ph-app">🏍 নতুন রাইডের অনুরোধ</div>
+<div class="ph-who"><span class="ph-face">👤</span><div><b id="phName">যাত্রী</b><small id="phRating">★ ৫.০</small></div></div>
+<div class="ph-row"><span class="ph-dot pick"></span><span>ওঠা</span><b id="phFrom"></b></div>
+<div class="ph-row"><span class="ph-dot drop"></span><span>নামা</span><b id="phTo"></b></div>
+<div class="ph-meta"><span>যাত্রা <b id="phTrip"></b></span><span class="ph-fare">৳<b id="phFare">০</b></span></div>
+<div class="ph-timer"><div id="phTime"></div></div>
+<div class="ph-btns"><button id="phNo">✕ বাতিল <kbd>N</kbd></button><button id="phYes">✓ গ্রহণ <kbd>Y</kbd></button></div>
+</div>
+<div id="pay" hidden><div class="pay-who"><span class="ph-face">👤</span><div><b id="payName">যাত্রী</b><p id="payText"></p></div></div>
+<div class="pay-btns"><button data-pay="বিকাশ" title="বিকাশ"><img src="pay/bkash.png" alt="বিকাশ"><kbd>1</kbd></button><button data-pay="নগদ" title="নগদ"><img src="pay/nagad.png" alt="নগদ"><kbd>2</kbd></button><button data-pay="উপায়" title="উপায়"><img src="pay/upay.png" alt="উপায়"><kbd>3</kbd></button></div>
+</div>
+<div id="intro" hidden><div class="intro-box" role="dialog" aria-labelledby="introTitle"><button id="introClose" title="বন্ধ (Esc)">✕</button><h2 id="introTitle">🏍 কীভাবে চালাবেন</h2><ul class="intro-keys"><li><span><kbd>W</kbd><kbd>↑</kbd></span><span>গতি বাড়ানো</span></li><li><span><kbd>S</kbd><kbd>↓</kbd></span><span>ব্রেক / পেছনে</span></li><li><span><kbd>A</kbd><kbd>D</kbd> <kbd>←</kbd><kbd>→</kbd></span><span>বাঁয়ে-ডানে ঘোরা</span></li><li><span><kbd>Space</kbd></span><span>থামা</span></li><li><span><kbd>Y</kbd> <kbd>N</kbd></span><span>রাইডের অনুরোধ গ্রহণ / বাতিল</span></li><li><span><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd></span><span>ভাড়া নেওয়া: বিকাশ / নগদ / উপায়</span></li><li><span><kbd>R</kbd></span><span>রাইড শেয়ার চালু/বন্ধ</span></li><li><span><kbd>P</kbd></span><span>জায়গার x, z কপি</span></li><li><span><kbd>M</kbd></span><span>শব্দ চালু/বন্ধ</span></li><li><span><kbd>C</kbd></span><span>ক্যামেরা ভিউ বদল</span></li></ul><p class="intro-tip">কাছে (৫০০ মি) যাত্রী থাকলে ফোনে রাইডের অনুরোধ আসবে; গ্রহণ করে হলুদ আলোর কাছে থেমে যাত্রী তুলুন, সবুজ আলোয় নামিয়ে ভাড়া নিন (কোন মাধ্যমে নেবেন, যাত্রী জিজ্ঞেস করবে)। লাল বাতি ভাঙলে পুলিশ ধাওয়া করবে। মিনি ম্যাপে ক্লিক করলে বড় ম্যাপ।</p><button id="introGo">শুরু করুন</button></div></div>
 <div id="pad"><button data-key="KeyA">◀</button><button data-key="KeyD">▶</button><button data-key="KeyS">▼</button><button data-key="KeyW">▲</button></div>
 <div id="bigmap" hidden><div class="bm-box"><canvas></canvas>
 <div class="bm-ctl"><button id="bmClose" title="বন্ধ (Esc)">✕</button><button id="bmIn" title="বড়">+</button><button id="bmOut" title="ছোট">−</button><button id="bmMe" title="আমার জায়গা">◎</button></div>

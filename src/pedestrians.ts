@@ -1,4 +1,4 @@
-// পথচারী: রাস্তার ধারে ফুটপাতে হাঁটে; সিগন্যালে গাড়ির বাতি লাল হলে জেব্রা ক্রসিং দিয়ে রাস্তা পার হয়
+// পথচারী: রাস্তার ধারে ফুটপাতে হাঁটে; সিগন্যালে গাড়ির বাতি লাল হলে, আর নিজের বসানো জেব্রায় (zebras.ts) পথচারীর পালায় রাস্তা পার হয়
 // শুধু খেলোয়াড়ের আশপাশে থাকে (দূরে গেলে কাছে নতুন জায়গায় আসে)। শরীর ও হাঁটার ভঙ্গি people.ts-এ
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { P } from "./config";
@@ -7,10 +7,11 @@ import { SEEN, makePerson, movePerson, putPerson, showPerson, type Person } from
 import { me } from "./player";
 import { nodeAt, nodes } from "./roadGraph";
 import { box } from "./scene";
-import { redFor, signals, signalsNear, type Signal } from "./signals";
+import { redFor, signals, signalsNear } from "./signals";
+import { zebraRed, zebraRuns } from "./zebras";
 
 const WALKERS = 40; // ফুটপাতে হাঁটা মানুষ
-const PER_CROSSING = 4, CROSSINGS = 6; // কাছের কয়েকটা সিগন্যালে পার হওয়া মানুষ
+const PER_CROSSING = 4, CROSSINGS = 6; // কাছের কয়েকটা সিগন্যাল/জেব্রায় পার হওয়া মানুষ
 const AROUND = 180; // খেলোয়াড় থেকে এর বেশি দূরে গেলে কাছে আনা
 
 const gap = (a: P, b: P) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -102,14 +103,18 @@ function updateWalkers(dt: number) {
 
 // ---------- সিগন্যালে রাস্তা পার ----------
 // থামার রেখার একটু সামনে, রাস্তার এক কিনারা থেকে অন্য কিনারা
-type Crossing = { mid: P; lx: number; lz: number; half: number; signal: Signal; along: P };
+// red: গাড়ি থামার পালা শুরুর পর কত সেকেন্ড, গাড়ির চলার পালায় -1
+type Crossing = { mid: P; lx: number; lz: number; half: number; red: () => number; along: P };
 // প্রতিটা সিগন্যালের ক্রসিং (কাছাকাছি দুটো সিগন্যাল একই ক্রসিং ভাগ করে)
-const crossingOf = new Map<Signal, Crossing>();
+const crossingOf = new Map<(typeof signals)[number], Crossing>();
 for (const s of signals) {
   const mid = { x: s.x + s.dx * 3.5, z: s.z + s.dz * 3.5 };
   const same = signalsNear(s, 20).map(o => crossingOf.get(o)).find(c => c && gap(c.mid, mid) < 8);
-  crossingOf.set(s, same ?? { mid, lx: -s.dz, lz: s.dx, half: s.w / 2 + 1.6, signal: s, along: { x: s.dx, z: s.dz } });
+  crossingOf.set(s, same ?? { mid, lx: -s.dz, lz: s.dx, half: s.w / 2 + 1.6, red: () => redFor(s), along: { x: s.dx, z: s.dz } });
 }
+
+// নিজের জেব্রা: প্রতিটা লেন আলাদা ক্রসিং (দুই লেনের মাঝে ডিভাইডারের জায়গায় দাঁড়ায়)
+const zebraCrossings: Crossing[] = zebraRuns.map(r => ({ ...r, red: () => zebraRed(r.zebra) }));
 
 type Crosser = { person: Person; crossing: Crossing | null; end: number; u: number; walking: boolean; ready: boolean; delay: number; shift: number; speed: number };
 const crossers: Crosser[] = [];
@@ -128,7 +133,8 @@ const faceAcross = (c: Crossing, end: number) => Math.atan2(-c.lx * end, -c.lz *
 // কাছের ক্রসিংগুলোতে লোক বসানো (প্রতি সেকেন্ডে একবার দেখা)
 let regroup = 0;
 function assignCrossers() {
-  const near = signalsNear(me, AROUND + 10).map(s => crossingOf.get(s)).filter((c): c is Crossing => !!c && gap(c.mid, me) < AROUND)
+  const near = [...signalsNear(me, AROUND + 10).map(s => crossingOf.get(s)), ...zebraCrossings]
+    .filter((c): c is Crossing => !!c && gap(c.mid, me) < AROUND)
     .filter((c, i, all) => all.indexOf(c) === i).sort((a, b) => gap(a.mid, me) - gap(b.mid, me)).slice(0, CROSSINGS);
   const free = crossers.filter(p => !p.crossing || !near.includes(p.crossing));
   for (const c of near) {
@@ -154,7 +160,7 @@ function updateCrossers(dt: number) {
     const c = p.crossing;
     if (!c) continue;
     showPerson(p.person, gap(c.mid, me) < SEEN);
-    const red = redFor(c.signal);
+    const red = c.red();
     if (red < 0) p.ready = true; // গাড়ির সবুজ/হলুদে অপেক্ষা, পরের লালে পার হবে
     if (!p.walking && p.ready && red >= p.delay && red < 3) {
       p.walking = true;

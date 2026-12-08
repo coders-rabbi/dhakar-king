@@ -1,4 +1,4 @@
-// Test-name: বাইক রাইড-শেয়ার প্রোটোটাইপ (Babylon.js + TypeScript)
+// Dhakar King: বাইক রাইড-শেয়ার প্রোটোটাইপ (Babylon.js + TypeScript)
 import "./style.css";
 import { engine, scene } from "./scene";
 import { buildCity } from "./city";
@@ -9,6 +9,7 @@ import { copySpotOnKey } from "./details";
 import { buildTraffic, updateTraffic, vehicles } from "./traffic";
 import { buildPedestrians, updatePedestrians } from "./pedestrians";
 import { ranRedLight, updateSignals } from "./signals";
+import { updateZebras } from "./zebras";
 import { bikeLean, createBikeBody, drive, gasPressed, me, placeBike } from "./player";
 import { initPhysics } from "./physics";
 import { copPosition, updatePolice, violate, wanted } from "./police";
@@ -17,8 +18,9 @@ import { updateMinimap } from "./minimap";
 import { bigMapOpen } from "./bigmap";
 import { pathTo } from "./roadGraph";
 import type { P } from "./config";
-import { riding, target, targetName, updatePassenger } from "./passenger";
+import { riding, ridersNear, target, targetName, updatePassenger } from "./passenger";
 import { follow } from "./camera";
+import { ridesOn } from "./settings";
 import { streetName } from "./map";
 import { say, updateHud } from "./hud";
 import { loaded, loading } from "./loading";
@@ -46,6 +48,7 @@ let nearCircle = false, nearStop = false;
 function update(dt: number) {
   clock += dt;
   updateSignals(dt);
+  updateZebras(dt);
   updateTraffic(dt);
   updateLandmarks(dt, me);
   updatePedestrians(dt);
@@ -58,7 +61,7 @@ function update(dt: number) {
   if (ranRedLight(from, me)) violate("লাল বাতি অমান্য");
 
   money -= updatePolice(dt, clock, kmh);
-  const { distance, earned } = updatePassenger(kmh);
+  const { distance, earned } = updatePassenger(dt, kmh);
   money += earned;
 
   const toCircle = Math.hypot(me.x, me.z); // ম্যাপের কেন্দ্র মিরপুর-১০ গোলচত্বর
@@ -66,7 +69,7 @@ function update(dt: number) {
     nearCircle = true;
     say("সামনে মিরপুর ১০, নিয়ম মেনে চলুন");
   } else if (toCircle > 160) nearCircle = false;
-  if (!nearStop && distance < 30 && distance > 4) {
+  if (!nearStop && distance >= 0 && distance < 30 && distance > 4) {
     nearStop = true;
     say("হলুদ আলোর কাছাকাছি দাঁড়ান");
   } else if (distance > 60) nearStop = false;
@@ -78,18 +81,18 @@ function update(dt: number) {
   if ((routeWait -= dt) <= 0 || routeFor !== target) {
     routeWait = 1;
     routeFor = target;
-    route = pathTo(me, target);
+    route = target ? pathTo(me, target) : [];
   }
-  updateMinimap(dt, { me, target, riding, police: cop, clock, route, place: targetName });
+  updateMinimap(dt, { me, target, riding, police: cop, clock, route, place: targetName, riders: ridersNear(1500) });
 
   placeBike(dt, turn, kmh);
   follow(dt, me.x, me.z, me.a, bikeLean());
-  updateHud(dt, { kmh, money, wanted, riding, distance, fps: engine.getFps(), place: riding ? targetName : null });
+  updateHud(dt, { kmh, money, wanted, riding, distance, fps: engine.getFps(), place: riding ? targetName : null, rides: ridesOn() });
 }
 
 // শুরুর জায়গার নাম: গোলচত্বরের কাছে হলে মিরপুর-১০, নইলে রাস্তার নাম
 const startPlace = Math.hypot(me.x, me.z) < 300 ? "মিরপুর-১০" : streetName(me, 40) ?? "ঢাকা";
-say(`${startPlace} · হলুদ আলোর কাছে গিয়ে থামুন, যাত্রী তুলুন`);
+say(`${startPlace} · কাছে যাত্রী থাকলে ফোনে অনুরোধ আসবে (Y = গ্রহণ, N = বাতিল)`, 5);
 engine.runRenderLoop(() => {
   // বড় ম্যাপ খোলা থাকলে খেলা ও ফিজিক্স থেমে থাকে, সাইরেন চুপ
   if (bigMapOpen()) {

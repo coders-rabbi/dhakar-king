@@ -1,5 +1,5 @@
-// মিরপুর-১০ গোলচত্বর: মেট্রো ভায়াডাক্ট, ফুট ওভারব্রিজ, মাঝের দ্বীপ, রাস্তার দাগ ও ব্রিজের পথচারী
-// মেট্রোর অবস্থান OSM থেকে; বাকি মাপ আনুমানিক
+// মিরপুর-১০ গোলচত্বর: ফুট ওভারব্রিজ, মাঝের দ্বীপ, রাস্তার দাগ ও ব্রিজের পথচারী (মেট্রো ভায়াডাক্ট ও পিলার metro.ts-এ)
+// মাপ আনুমানিক
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -10,8 +10,11 @@ import { CreateSphere } from "@babylonjs/core/Meshes/Builders/sphereBuilder";
 import "@babylonjs/core/Meshes/instancedMesh";
 import { SEEN, makePerson, movePerson, showPerson, type Person } from "./people";
 import type { P } from "./config";
-import { metro, nearestRoad, roadsIn } from "./map";
+import { roadsIn } from "./map";
+import { nearPillar, pillars } from "./metro";
 import { staticBox, staticMesh } from "./physics";
+
+export { nearPillar };
 import { box, mat, scene } from "./scene";
 
 const CENTER: P = { x: -0.6, z: 1.4 }; // OSM গোলচত্বরের মাঝখান
@@ -20,13 +23,12 @@ const ISLAND = 10; // মাঝের দ্বীপ
 
 const DECK = 5.5; // ফুট ওভারব্রিজের মেঝে
 const WIDE = 3; // ফুট ওভারব্রিজের চওড়া
-const METRO_Y = 12; // ভায়াডাক্টের মাঝ-উচ্চতা
 
 // ফুট ওভারব্রিজের চার মাথা (ফুটপাতের কোণ), ঘড়ির কাঁটার ক্রমে
 const CORNERS: P[] = [{ x: -27, z: 22 }, { x: 20, z: 23 }, { x: 21, z: -19 }, { x: -20, z: -19 }];
 
 // লেখা বদলাতে এই তালিকা বদলান
-const BANNERS = ["Test-name Rides · নিরাপদে পৌঁছান", "হেলমেট পরুন, জীবন বাঁচান", "ফুট ওভারব্রিজ ব্যবহার করুন", "এখানে বিজ্ঞাপন দিন"];
+const BANNERS = ["Dhakar King Rides · নিরাপদে পৌঁছান", "হেলমেট পরুন, জীবন বাঁচান", "ফুট ওভারব্রিজ ব্যবহার করুন", "এখানে বিজ্ঞাপন দিন"];
 const COLORS = ["#c62828", "#2e7d32", "#f9a825", "#1565c0"];
 
 const along = (a: P, b: P, d: number): P => {
@@ -37,7 +39,6 @@ const dist = (a: P, b: P) => Math.hypot(b.x - a.x, b.z - a.z);
 
 const inner = CORNERS.map(c => along(CENTER, c, ISLAND - 1)); // দ্বীপের ওপরের চার কোণ
 const stairEnds = CORNERS.map((c, i) => along(inner[i], c, dist(inner[i], c) + 10));
-const pillars: P[] = [];
 
 // গাছ-ল্যাম্পপোস্ট যেন এসবের ভেতরে না বসে
 export function nearLandmark(p: P) {
@@ -46,10 +47,8 @@ export function nearLandmark(p: P) {
     const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
     return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t) < 4;
   };
-  return dist(p, CENTER) < ISLAND + 3 || pillars.some(q => dist(p, q) < 3) || inner.some((a, i) => near(a, stairEnds[i]));
+  return dist(p, CENTER) < ISLAND + 3 || nearPillar(p, 3) || inner.some((a, i) => near(a, stairEnds[i]));
 }
-
-export const nearPillar = (p: P, within: number) => pillars.some(q => dist(p, q) < within);
 
 // a থেকে b বরাবর একটা লম্বা বাক্স; side = মাঝরেখা থেকে পাশে সরানো
 function beam(a: P, b: P, y: number, w: number, h: number, hex: string, side = 0) {
@@ -85,43 +84,6 @@ function sign(text: string, color: string, w: number, h: number, x: number, y: n
   plane.position.set(x, y, z);
   plane.rotation.y = Math.atan2(-nx, -nz);
   plane.material = textMat(text, color, 1024, Math.round((1024 * h) / w));
-}
-
-function buildMetro() {
-  // ভায়াডাক্টের তলা যেন একেবারে কালো না দেখায়
-  mat("#a39c8f").emissiveColor.set(0.22, 0.21, 0.19);
-  const line: P[] = metro.map(([x, z]) => ({ x, z }));
-  let travelled = 0, middle = 0, best = Infinity;
-  const spans = line.slice(1).map((b, i) => {
-    const a = line[i], len = dist(a, b), from = travelled;
-    travelled += len;
-    const dx = (b.x - a.x) / len, dz = (b.z - a.z) / len;
-    const t = Math.max(0, Math.min(len, (CENTER.x - a.x) * dx + (CENTER.z - a.z) * dz));
-    const d = Math.hypot(CENTER.x - a.x - dx * t, CENTER.z - a.z - dz * t);
-    if (d < best) { best = d; middle = from + t; }
-    return { a, b, len, from, dx, dz };
-  });
-
-  for (const { a, b, len, dx, dz } of spans) {
-    // বাঁকের ফাঁক ঢাকতে দুই মাথায় একটু বাড়ানো
-    const a2 = { x: a.x - dx * 0.5, z: a.z - dz * 0.5 }, b2 = { x: a.x + dx * (len + 0.5), z: a.z + dz * (len + 0.5) };
-    beam(a2, b2, METRO_Y, 9, 1.4, "#a39c8f");
-    for (const side of [-4.3, 4.3]) beam(a, b, METRO_Y + 1.1, 0.4, 0.9, "#8d867a", side);
-    for (const side of [-2.7, -1.3, 1.3, 2.7]) beam(a, b, METRO_Y + 0.8, 0.15, 0.2, "#3a3a3a", side);
-  }
-
-  // 30 m পরপর পিলার, একটা ঠিক গোলচত্বরের মাঝে। চলার রাস্তার ওপর পড়লে বাদ
-  for (let s = middle % 30; s < travelled; s += 30) {
-    const span = spans.find(v => s <= v.from + v.len)!;
-    const p = { x: span.a.x + span.dx * (s - span.from), z: span.a.z + span.dz * (s - span.from) };
-    const onRoad = roadsIn(p.x, p.z, p.x, p.z, 15).some(r => r.kind !== "footway" && r.kind !== "path" && nearestRoad(p, [r]).distance < r.w / 2 + 1);
-    if (onRoad && dist(p, CENTER) > ISLAND) continue;
-    pillars.push(p);
-    const a = Math.atan2(span.dx, span.dz);
-    box(2, METRO_Y - 1.9, 2, p.x, (METRO_Y - 1.9) / 2, p.z, "#b3ac9f").rotation.y = a;
-    box(7, 1.2, 2.4, p.x, METRO_Y - 1.3, p.z, "#b3ac9f").rotation.y = a;
-    staticBox(2, 10, 2, p.x, 5, p.z);
-  }
 }
 
 // হাঁটার পথের এক অংশ: মেঝে, দুই পাশে রেলিং; banners হলে বাইরের দিকে ফলক
@@ -197,7 +159,7 @@ function buildIsland() {
   const mid = pillars.reduce((best, p) => (dist(p, CENTER) < dist(best, CENTER) ? p : best), pillars[0]);
   box(4, 2.6, 4, mid.x, 8.3, mid.z, "#d8d3c8");
   [[0, 1], [1, 0], [0, -1], [-1, 0]].forEach(([nx, nz], i) => {
-    sign(["চা ঘর ☕", "ধীরে চালান", "Test-name", "মিরপুর ১০"][i], COLORS[i], 3.6, 2,
+    sign(["চা ঘর ☕", "ধীরে চালান", "Dhakar King", "মিরপুর ১০"][i], COLORS[i], 3.6, 2,
       mid.x + nx * 2.02, 8.3, mid.z + nz * 2.02, nx, nz);
   });
 }
@@ -270,7 +232,6 @@ function merge(before: number) {
 // initPhysics()-এর পরে, buildProps()-এর আগে একবার
 export function buildLandmarks() {
   const before = scene.meshes.length;
-  buildMetro();
   buildFootbridge();
   buildIsland();
   buildMarkings();

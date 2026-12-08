@@ -6,6 +6,9 @@ import { inBounds, nearestRoad, onRoad, roadsIn, type Building } from "./map";
 import { staticBox } from "./physics";
 import { nearLandmark } from "./landmarks";
 import { nearDetail } from "./details";
+import { nearCompound } from "./compounds";
+import { nearShops } from "./shops";
+import { onZebra } from "./zebras";
 import { signalsNear } from "./signals";
 
 const NEAR = 45, FAR = 240; // m: এর বেশি দূরে সরল মডেল, আরও দূরে কিছুই না
@@ -66,7 +69,10 @@ export function buildProps(x0: number, z0: number, size: number, buildings: Buil
     !signalsNear(p, 10).length &&
     !insideBuilding(buildings, p, 0.8) &&
     !nearLandmark(p) &&
-    !nearDetail(p);
+    !nearDetail(p) &&
+    !nearCompound(p) &&
+    !nearShops(p) &&
+    !onZebra(p, 3);
 
   for (const r of roads) {
     if (r.kind === "footway" || r.kind === "path") continue;

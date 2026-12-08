@@ -7,7 +7,7 @@ import { onRoad, roadsIn, start } from "./map";
 import { box, scene } from "./scene";
 
 // লেখা বদলাতে এই তালিকা বদলান
-const ADS = ["Test-name Rides", "হেলমেট পরুন", "এখানে বিজ্ঞাপন দিন", "চা ঘর ☕", "ধীরে চালান"];
+const ADS = ["Dhakar King Rides", "হেলমেট পরুন", "এখানে বিজ্ঞাপন দিন", "চা ঘর ☕", "ধীরে চালান"];
 
 export function buildBillboards() {
   const placed: P[] = [];

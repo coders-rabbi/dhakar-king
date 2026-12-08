@@ -1,6 +1,6 @@
 // ডানে ওপরে গোল মিনি ম্যাপ: বাইকের সামনের দিক সব সময় ওপরে, চারপাশ ঘোরে
 // শুধু বাইকের আশপাশের রাস্তা একটা ছবিতে আঁকা থাকে, দূরে গেলে আবার আঁকা হয়
-// হলুদ = যাত্রী, সবুজ = গন্তব্য, লাল-নীল = পুলিশ; ম্যাপের বাইরে হলে কিনারায় দেখায়
+// হলুদ = যাত্রী (ছোট বিন্দু = অপেক্ষমাণ, বড় = অনুরোধ নেওয়া যাত্রী), সবুজ = গন্তব্য, লাল-নীল = পুলিশ; ম্যাপের বাইরে হলে কিনারায় দেখায়
 // ক্লিক করলে নামসহ বড় ম্যাপ খোলে (bigmap.ts)
 import type { P } from "./config";
 import { $ } from "./dom";
@@ -103,7 +103,16 @@ export function updateMinimap(dt: number, m: Marks) {
     view.fill();
     view.stroke();
   };
-  dot(m.target, m.riding ? "#00e676" : "#ffd600");
+  // অপেক্ষমাণ যাত্রী ছোট হলুদ বিন্দু (ম্যাপের ভেতরে থাকলেই)
+  for (const p of m.riders) {
+    const dx = (p.x - m.me.x) * SCALE, dy = -(p.z - m.me.z) * SCALE;
+    if (Math.hypot(dx, dy) > r - 6) continue;
+    view.fillStyle = "#ffd600bb";
+    view.beginPath();
+    view.arc(dx, dy, 2.5, 0, Math.PI * 2);
+    view.fill();
+  }
+  if (m.target) dot(m.target, m.riding ? "#00e676" : "#ffd600");
   if (m.police) dot(m.police, Math.floor(m.clock * 6) % 2 ? "#1565c0" : "#ff1744");
 
   // উত্তর দিক

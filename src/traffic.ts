@@ -13,6 +13,7 @@ import type { P } from "./config";
 import { nodes, nodesNear, type Link } from "./roadGraph";
 import { ranRedLight } from "./signals";
 import { peopleOnRoad } from "./pedestrians";
+import { stopForZebra } from "./zebras";
 import { scene } from "./scene";
 import { NOT_SEEN_BY_RAYS } from "./physics";
 import { me } from "./player";
@@ -178,7 +179,7 @@ export function updateTraffic(dt: number) {
     const reach = v.type.size[2] / 2 + 3 + v.speed * 0.5;
     const nose = { x: v.x + v.dx * reach, z: v.z + v.dz * reach };
     const waitsForPlayer = ahead(v, me, reach + 1);
-    const waitsForSignal = !v.type.rushes && ranRedLight(v, nose);
+    const waitsForSignal = !v.type.rushes && (ranRedLight(v, nose) || stopForZebra(v, nose));
     v.ghost -= dt;
     const waitsForVehicle = v.ghost <= 0 &&
       vehicles.some(o => o !== v && o.dx * v.dx + o.dz * v.dz > -0.3 && ahead(v, o, reach + 1));

@@ -9,11 +9,12 @@ import type { P } from "./config";
 import { nearestRoad, roadsIn, type Road } from "./map";
 import { nearPillar } from "./landmarks";
 import { signalsNear } from "./signals";
+import { onZebra } from "./zebras";
 import { staticMesh } from "./physics";
 import { mat, scene } from "./scene";
 
 // লেখা বদলাতে এই তালিকা বদলান
-const ADS = ["Test-name Rides", "হেলমেট পরুন", "এখানে বিজ্ঞাপন দিন", "চা ঘর ☕", "ধীরে চালান"];
+const ADS = ["Dhakar King Rides", "হেলমেট পরুন", "এখানে বিজ্ঞাপন দিন", "চা ঘর ☕", "ধীরে চালান"];
 const COLORS = ["#b3261e", "#1b5e9c", "#2e7d32"];
 
 const STEP = 2; // m: ডিভাইডারের এক টুকরো
@@ -65,7 +66,7 @@ function findPieces(cx0: number, cz0: number) {
         return parallel ? o !== r && r.oneway && distance < 2 : distance < o.w / 2 + 0.4;
       });
       if (crossing) continue;
-      if (Math.hypot(p.x, p.z) < 36 || signalsNear(p, 7).length) continue;
+      if (Math.hypot(p.x, p.z) < 36 || signalsNear(p, 7).length || onZebra(p, 3)) continue;
       const near = [-1, 0, 1].some(i => [-1, 0, 1].some(j => grid.has(cell({ x: p.x + i * STEP, z: p.z + j * STEP }))));
       // নিজের রাস্তার আগের টুকরো ছাড়া অন্য কিছু কাছে থাকলে সেটা উল্টো লেন থেকে আগেই বসানো
       const last = pieces[pieces.length - 1];

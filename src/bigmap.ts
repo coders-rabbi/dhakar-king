@@ -7,7 +7,8 @@ import { $ } from "./dom";
 import { BOUNDS, KIND_COLORS, TILE, boundary, buildingTiles, inBounds, metro, roads, roadsIn, streetNames, streets, type Building, type Road } from "./map";
 
 // route = যাত্রী/গন্তব্য পর্যন্ত রাস্তা ধরে পথ; place = গন্তব্যের রাস্তার নাম
-export type Marks = { me: P & { a: number }; target: P; riding: boolean; police: P | null; clock: number; route: P[]; place: string | null };
+// target = যাত্রী বা গন্তব্য (অনুরোধ নেওয়ার আগে null); riders = কাছের অপেক্ষমাণ যাত্রী
+export type Marks = { me: P & { a: number }; target: P | null; riding: boolean; police: P | null; clock: number; route: P[]; place: string | null; riders: P[] };
 
 const CIRCLE = { name: "মিরপুর-১০ গোলচত্বর", x: -0.6, z: 1.4 };
 const KIND_NAMES: Record<string, string> = { mosque: "মসজিদ", school: "শিক্ষাপ্রতিষ্ঠান", health: "হাসপাতাল/স্বাস্থ্য", market: "দোকান/মার্কেট", church: "গির্জা" };
@@ -237,7 +238,16 @@ function drawMarks(w: number, h: number, free: (a: number[]) => boolean) {
     const tw = g.measureText(label).width;
     free([x - tw / 2, y - 24, x + tw / 2, y + 8]);
   };
-  dot(m.target, m.riding ? "#00e676" : "#ffd600", m.riding ? `গন্তব্য${m.place ? ": " + m.place : ""}` : "যাত্রী");
+  for (const r of m.riders) {
+    g.fillStyle = "#ffd600aa";
+    g.strokeStyle = "#000000aa";
+    g.lineWidth = 1;
+    g.beginPath();
+    g.arc(sx(r.x), sy(r.z), 3.5, 0, Math.PI * 2);
+    g.fill();
+    g.stroke();
+  }
+  if (m.target) dot(m.target, m.riding ? "#00e676" : "#ffd600", m.riding ? `গন্তব্য${m.place ? ": " + m.place : ""}` : "যাত্রী");
   if (m.police) dot(m.police, "#ff1744", "পুলিশ");
 
   const x = sx(m.me.x), y = sy(m.me.z);
@@ -302,10 +312,11 @@ export function openBigMap(m: Marks) {
   box.hidden = false;
   // নিজের জায়গা আর যাত্রী/গন্তব্য দুটোই যেন দেখা যায়
   const w = canvas.clientWidth, h = canvas.clientHeight;
-  const dx = Math.abs(m.target.x - m.me.x), dz = Math.abs(m.target.z - m.me.z);
-  scale = Math.min(1.5, Math.max(MIN_SCALE, Math.min((w - 120) / (dx || 1), (h - 140) / (dz || 1))));
-  cx = (m.me.x + m.target.x) / 2;
-  cz = (m.me.z + m.target.z) / 2;
+  const goal = m.target ?? m.me;
+  const dx = Math.max(600, Math.abs(goal.x - m.me.x)), dz = Math.max(600, Math.abs(goal.z - m.me.z));
+  scale = Math.min(1.5, Math.max(MIN_SCALE, Math.min((w - 120) / dx, (h - 140) / dz)));
+  cx = (m.me.x + goal.x) / 2;
+  cz = (m.me.z + goal.z) / 2;
   draw();
 }
 

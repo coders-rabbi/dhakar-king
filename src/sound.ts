@@ -153,7 +153,7 @@ const motor = (() => {
   return { main, low, beat, tone, out };
 })();
 
-const GEARS = [0, 20, 38, 56, 75, 100]; // km/h: প্রতিটা গিয়ারের সীমা
+const GEARS = [0, 20, 40, 62, 88, 118, 150]; // km/h: প্রতিটা গিয়ারের সীমা
 
 // kmh = গতি, gas = এক্সেলেটর চাপা কি না
 export function updateEngine(kmh: number, gas: boolean, on = true) {
@@ -170,6 +170,43 @@ export function updateEngine(kmh: number, gas: boolean, on = true) {
   motor.beat.frequency.setTargetAtTime(fire / 2, now, 0.06);
   motor.tone.frequency.setTargetAtTime(350 + 900 * rpm + (gas ? 500 : 0), now, 0.08);
   motor.out.gain.setTargetAtTime(on ? 0.05 + 0.06 * rpm + (gas ? 0.04 : 0) : 0, now, 0.1);
+}
+
+// ---------- ফোনে রাইডের অনুরোধ ----------
+// টুং-টাং দুই সুর, তিনবার
+export function ring() {
+  if (ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  for (let k = 0; k < 3; k++)
+    for (const [f, at] of [[880, 0], [1320, 0.16]]) {
+      const o = ctx.createOscillator(), env = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = f;
+      const t = now + k * 0.55 + at;
+      env.gain.setValueAtTime(0, t);
+      env.gain.linearRampToValueAtTime(0.25, t + 0.01);
+      env.gain.exponentialRampToValueAtTime(0.001, t + 0.35);
+      o.connect(env).connect(master);
+      o.start(t);
+      o.stop(t + 0.4);
+    }
+}
+
+// ভাড়া পেলে ফোনে ছোট "টিং"
+export function ding() {
+  if (ctx.state !== "running") return;
+  const now = ctx.currentTime;
+  for (const [f, at] of [[1047, 0], [1568, 0.09]]) {
+    const o = ctx.createOscillator(), env = ctx.createGain();
+    o.type = "triangle";
+    o.frequency.value = f;
+    env.gain.setValueAtTime(0, now + at);
+    env.gain.linearRampToValueAtTime(0.22, now + at + 0.01);
+    env.gain.exponentialRampToValueAtTime(0.001, now + at + 0.45);
+    o.connect(env).connect(master);
+    o.start(now + at);
+    o.stop(now + at + 0.5);
+  }
 }
 
 // ---------- গাড়ির হর্ন ----------

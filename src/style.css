@@ -103,3 +103,39 @@ kbd{display:inline-block;min-width:24px;margin-right:4px;padding:3px 7px;border-
 #introGo{width:100%;padding:11px;border:0;border-radius:10px;background:#ffd600;color:#111;font:inherit;font-size:16px;font-weight:800;cursor:pointer}
 #introGo:hover{background:#ffe54c}
 @media (pointer:coarse){.intro-keys{display:none}}
+/* ফোনে রাইডের অনুরোধ: নিচ থেকে উঠে আসে (passenger.ts) */
+#phone{position:fixed;right:14px;top:170px;z-index:15;width:236px;padding:22px 14px 14px;border-radius:28px;background:#111b;background:linear-gradient(#1d2430,#10151d);
+  border:3px solid #3a414c;box-shadow:0 10px 30px #000a;color:#fff;font-size:14px;transform:translateY(calc(100vh - 150px)) rotate(8deg);opacity:0;transition:transform .3s ease-out,opacity .3s}
+#phone.up{transform:none;opacity:1}
+#phone .ph-notch{position:absolute;top:8px;left:50%;width:56px;height:6px;margin-left:-28px;border-radius:3px;background:#3a414c}
+#phone .ph-app{font-weight:700;color:#ffd600;margin-bottom:10px;animation:phBlink 1s infinite}
+@keyframes phBlink{50%{opacity:.55}}
+#phone .ph-who{display:flex;gap:10px;align-items:center;margin-bottom:10px}
+#phone .ph-face{display:grid;place-items:center;width:38px;height:38px;border-radius:50%;background:#2c3644;font-size:20px}
+#phone .ph-who b{display:block;font-size:16px}#phone .ph-who small{color:#ffd600}
+#phone .ph-row{display:grid;grid-template-columns:12px 34px 1fr;gap:6px;align-items:center;margin:5px 0;color:#bcc5d0}
+#phone .ph-row b{color:#fff;font-weight:600;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#phone .ph-dot{width:10px;height:10px;border-radius:50%}#phone .pick{background:#ffd600}#phone .drop{background:#00e676}
+#phone .ph-meta{display:flex;justify-content:space-between;align-items:baseline;margin:10px 0 8px;color:#bcc5d0}
+#phone .ph-fare{font-size:24px;font-weight:800;color:#00e676}
+#phone .ph-timer{height:4px;border-radius:2px;background:#ffffff22;overflow:hidden;margin-bottom:10px}
+#phone #phTime{height:100%;width:100%;background:#ffd600}
+#phone .ph-btns{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+#phone button{padding:9px 0;border:0;border-radius:12px;font:inherit;font-weight:700;color:#fff;cursor:pointer}
+#phNo{background:#c62828}#phYes{background:#2e7d32}
+#phone kbd{padding:0 4px;border-radius:4px;background:#0004;font-size:12px}
+@media (max-width:600px){#phone{top:auto;bottom:185px;right:8px;width:210px}}
+/* গন্তব্যে যাত্রী জিজ্ঞেস করে ভাড়া কোন মাধ্যমে (passenger.ts); লোগো public/pay/ (ব্যবহারকারীর দেওয়া) */
+#pay{position:fixed;left:50%;bottom:120px;z-index:15;width:min(360px,calc(100% - 24px));transform:translateX(-50%);padding:14px;border-radius:18px;
+  background:#141a22ee;border:2px solid #ffd600;box-shadow:0 8px 24px #0009;color:#fff;animation:payIn .25s ease-out}
+#pay[hidden]{display:none}
+@keyframes payIn{from{opacity:0;transform:translate(-50%,20px)}}
+#pay .pay-who{display:flex;gap:10px;align-items:flex-start;margin-bottom:12px}
+#pay .ph-face{display:grid;place-items:center;flex:none;width:38px;height:38px;border-radius:50%;background:#2c3644;font-size:20px}
+#pay b{font-size:15px;color:#ffd600}#pay p{margin:2px 0 0;font-size:16px}
+#pay .pay-btns{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+#pay button{position:relative;display:flex;align-items:center;justify-content:center;height:64px;padding:6px;border:3px solid transparent;border-radius:12px;background:#fff;cursor:pointer}
+#pay button:hover{border-color:#ffd600}
+#pay button img{max-width:100%;max-height:100%;object-fit:contain}
+#pay kbd{position:absolute;top:-8px;left:-8px;min-width:20px;padding:1px 5px;border-radius:6px;background:#ffd600;color:#111;font-size:12px;font-weight:800}
+@media (max-width:600px){#pay{bottom:185px}}
