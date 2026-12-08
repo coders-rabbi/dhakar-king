@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test-name</title>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="loading"><div class="ld-box"><div class="ld-title">Test-name</div><div id="ldText">লোড হচ্ছে…</div><div class="ld-bar"><div id="ldFill"></div></div><div id="ldStat">0%</div></div></div>
+<div id="hud">
+<button class="hud-row hud-gear" id="settingsBtn" title="সেটিং"><span class="k"><span class="ic">⚙</span>সেটিং</span><span class="v">›</span></button>
+<div class="hud-row speed"><span class="k">গতি:</span><span class="v"><b id="hSpeed">০</b>কিমি/ঘ</span></div>
+<div class="hud-bar"><div id="hSpeedBar"></div></div>
+<div class="hud-row money"><span class="k">আয়:</span><span class="v"><b id="hMoney">০</b>৳</span></div>
+<div class="hud-row goal" id="hGoal"><span class="k"><span class="dot"></span><span id="hGoalLabel">যাত্রী:</span></span><span class="v"><b id="hDist">০</b><span id="hDistUnit">মি</span></span></div>
+<div class="hud-place" id="hPlace"></div>
+<div class="hud-row wanted" id="hWantedBox"><span class="k">ওয়ান্টেড:</span><span class="v"><b id="hWanted">নেই</b></span></div>
+<div class="hud-row fps"><span class="k">FPS:</span><span class="v"><b id="hFps">০</b></span></div>
+</div><div class="p" id="msg"></div><canvas id="minimap" width="140" height="140" title="বড় ম্যাপ খুলতে ক্লিক করুন"></canvas>
+<div id="settings" hidden>
+<div class="set-head"><b>⚙ সেটিংস</b><button id="setClose" title="বন্ধ">✕</button></div>
+<label class="set-row"><span>শব্দ</span><input type="checkbox" id="setSound" class="switch"></label>
+<div class="set-row"><span>জোর</span><input type="range" id="setVolume" min="0" max="100" step="5"><small id="volumeText">80%</small></div>
+<div class="set-row col"><span>ক্যামেরা ভিউ</span><div class="seg"><button data-view="chase">🏍 পেছন থেকে</button><button data-view="rider">👁 চালকের চোখে</button></div></div>
+<div class="set-keys">M = শব্দ চালু/বন্ধ · C = ভিউ বদল</div>
+</div>
+<div id="intro" hidden><div class="intro-box" role="dialog" aria-labelledby="introTitle"><button id="introClose" title="বন্ধ (Esc)">✕</button><h2 id="introTitle">🏍 কীভাবে চালাবেন</h2><ul class="intro-keys"><li><span><kbd>W</kbd><kbd>↑</kbd></span><span>গতি বাড়ানো</span></li><li><span><kbd>S</kbd><kbd>↓</kbd></span><span>ব্রেক / পেছনে</span></li><li><span><kbd>A</kbd><kbd>D</kbd> <kbd>←</kbd><kbd>→</kbd></span><span>বাঁয়ে-ডানে ঘোরা</span></li><li><span><kbd>Space</kbd></span><span>থামা</span></li><li><span><kbd>P</kbd></span><span>জায়গার x, z কপি</span></li><li><span><kbd>M</kbd></span><span>শব্দ চালু/বন্ধ</span></li><li><span><kbd>C</kbd></span><span>ক্যামেরা ভিউ বদল</span></li></ul><p class="intro-tip">হলুদ আলোর কাছে থেমে যাত্রী তুলুন, সবুজ আলোয় নামিয়ে ভাড়া নিন। লাল বাতি ভাঙলে পুলিশ ধাওয়া করবে। মিনি ম্যাপে ক্লিক করলে বড় ম্যাপ।</p><button id="introGo">শুরু করুন</button></div></div>
+<div id="pad"><button data-key="KeyA">◀</button><button data-key="KeyD">▶</button><button data-key="KeyS">▼</button><button data-key="KeyW">▲</button></div>
+<div id="bigmap" hidden><div class="bm-box"><canvas></canvas>
+<div class="bm-ctl"><button id="bmClose" title="বন্ধ (Esc)">✕</button><button id="bmIn" title="বড়">+</button><button id="bmOut" title="ছোট">−</button><button id="bmMe" title="আমার জায়গা">◎</button></div>
+<div id="bmInfo"></div>
+<div class="bm-hint">টেনে সরান · চাকা ঘুরিয়ে বা +/− চেপে বড়-ছোট · কোনো জায়গায় ক্লিক করলে নাম · Esc চাপলে বন্ধ (খেলা থেমে আছে)</div></div></div>
+<a class="p" id="osm" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">ম্যাপ © OpenStreetMap contributors</a>
+<script type="module" src="/src/main.ts"></script>
+</body>
+</html>

@@ -1,0 +1,154 @@
+// প্রধান রাস্তার ডিভাইডার ও তার ওপরের বিলবোর্ড
+// একমুখী জোড়া লেনে দুটোর মাঝামাঝি, দ্বিমুখী রাস্তায় মাঝরেখা বরাবর
+import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
+import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import type { P } from "./config";
+import { nearestRoad, roads, roadsIn, type Road } from "./map";
+import { nearPillar } from "./landmarks";
+import { signals } from "./signals";
+import { staticMesh } from "./physics";
+import { mat, scene } from "./scene";
+
+// লেখা বদলাতে এই তালিকা বদলান
+const ADS = ["Test-name Rides", "হেলমেট পরুন", "এখানে বিজ্ঞাপন দিন", "চা ঘর ☕", "ধীরে চালান"];
+const COLORS = ["#b3261e", "#1b5e9c", "#2e7d32"];
+
+const STEP = 2; // m: ডিভাইডারের এক টুকরো
+const EVERY = 60; // m: দুই বিলবোর্ডের দূরত্ব
+
+type Piece = P & { a: number };
+
+const big = roads.filter(r => /^(trunk|primary|secondary|tertiary)(?!_link)/.test(r.kind));
+
+// r-এর ডানে (বাংলাদেশে মাঝখানটা ডানে) উল্টোমুখী লেন থাকলে দুটোর মাঝবিন্দু
+function between(p: P, r: Road, close: Road[]): P | null {
+  const nx = r.dz, nz = -r.dx;
+  let best: number | null = null;
+  for (const o of close) {
+    if (!o.oneway || o.dx * r.dx + o.dz * r.dz > -0.85) continue;
+    // p থেকে ডানদিকের রেখা o-কে কোথায় কাটে
+    const cross = nx * o.dz - nz * o.dx;
+    if (Math.abs(cross) < 0.01) continue;
+    const gap = ((o.ax - p.x) * o.dz - (o.az - p.z) * o.dx) / cross;
+    const along = ((o.ax - p.x) * nz - (o.az - p.z) * nx) / cross;
+    if (gap > 5 && gap < 35 && along >= -0.5 && along <= o.len + 0.5 && (best === null || gap < best)) best = gap;
+  }
+  return best === null ? null : { x: p.x + (nx * best) / 2, z: p.z + (nz * best) / 2 };
+}
+
+function findPieces() {
+  const pieces: Piece[] = [];
+  const grid = new Set<string>(); // একই জায়গায় দুবার না বসাতে
+  const cell = (p: P) => Math.round(p.x / STEP) + "," + Math.round(p.z / STEP);
+  let carry = 0;
+  for (const r of big) {
+    const close = roadsIn(Math.min(r.ax, r.bx), Math.min(r.az, r.bz), Math.max(r.ax, r.bx), Math.max(r.az, r.bz), 40)
+      .filter(o => o.kind !== "footway" && o.kind !== "path");
+    const opposite = close.filter(o => big.includes(o));
+    for (; carry < r.len; carry += STEP) {
+      const on = { x: r.ax + r.dx * carry, z: r.az + r.dz * carry };
+      const p = r.oneway ? between(on, r, opposite) : on;
+      if (!p) continue;
+      // অন্য রাস্তা যেখানে কেটে বা এসে মিশেছে সেখানে ফাঁকা, যাতে পার হওয়া যায়
+      const crossing = close.some(o => {
+        const parallel = Math.abs(o.dx * r.dx + o.dz * r.dz) > 0.85;
+        const { distance } = nearestRoad(p, [o]);
+        return parallel ? o !== r && r.oneway && distance < 2 : distance < o.w / 2 + 0.4;
+      });
+      if (crossing) continue;
+      if (Math.hypot(p.x, p.z) < 36 || signals.some(s => Math.hypot(s.x - p.x, s.z - p.z) < 7)) continue;
+      const near = [-1, 0, 1].some(i => [-1, 0, 1].some(j => grid.has(cell({ x: p.x + i * STEP, z: p.z + j * STEP }))));
+      // নিজের রাস্তার আগের টুকরো ছাড়া অন্য কিছু কাছে থাকলে সেটা উল্টো লেন থেকে আগেই বসানো
+      const last = pieces[pieces.length - 1];
+      if (near && !(last && Math.hypot(last.x - p.x, last.z - p.z) < STEP * 1.5)) continue;
+      grid.add(cell(p));
+      pieces.push({ ...p, a: Math.atan2(r.dx, r.dz) });
+    }
+    carry -= r.len;
+  }
+  return pieces;
+}
+
+let layout: { pieces: Piece[]; boards: Piece[] } | undefined;
+
+// প্রথম টাইলের সময় একবার হিসাব (ততক্ষণে মেট্রোর পিলার বসে গেছে)
+function plan() {
+  if (layout) return layout;
+  const pieces = findPieces();
+  // বিলবোর্ডের জায়গা: ডিভাইডারের ওপর, পিলার থেকে দূরে
+  const boards: Piece[] = [];
+  for (const p of pieces) {
+    if (!nearPillar(p, 5) && !boards.some(b => Math.hypot(b.x - p.x, b.z - p.z) < EVERY)) boards.push(p);
+  }
+  return (layout = { pieces, boards });
+}
+
+const adMats = new Map<number, StandardMaterial>();
+function adMat(i: number) {
+  let m = adMats.get(i);
+  if (!m) {
+    const tex = new DynamicTexture("median" + i, { width: 512, height: 256 }, scene, true);
+    tex.drawText(ADS[i], null, 145, "bold 46px sans-serif", "#ffffff", COLORS[i % COLORS.length], true);
+    m = new StandardMaterial("medianMat" + i, scene);
+    m.emissiveTexture = tex;
+    m.disableLighting = true;
+    adMats.set(i, m);
+  }
+  return m;
+}
+
+const merged = (list: Mesh[]) => (list.length ? Mesh.MergeMeshes(list, true, true) : null);
+
+function block(p: Piece, w: number, h: number, d: number, y: number) {
+  const m = CreateBox("median", { width: w, height: h, depth: d }, scene);
+  m.position.set(p.x, y, p.z);
+  m.rotation.y = p.a;
+  return m;
+}
+
+// এক টাইলের ডিভাইডার ও বিলবোর্ড; ফেরত দেওয়া ফাংশন সব মুছে দেয়
+export function buildMedian(x0: number, z0: number, size: number) {
+  const inside = (p: P) => p.x >= x0 && p.x < x0 + size && p.z >= z0 && p.z < z0 + size;
+  const { pieces, boards } = plan();
+  const mine = pieces.filter(inside);
+
+  // হলুদ-কালো পালা করে; জায়গা থেকে রং, তাই আবার লোড হলেও একই
+  const odd = (p: Piece) => Math.abs(Math.floor((p.x * Math.sin(p.a) + p.z * Math.cos(p.a)) / STEP)) % 2 === 1;
+  const strips = [false, true].map(dark => {
+    const m = merged(mine.filter(p => odd(p) === dark).map(p => block(p, 0.6, 0.5, STEP + 0.05, 0.25)));
+    if (m) m.material = mat(dark ? "#1c1c1c" : "#f4b400");
+    return m;
+  });
+  const posts: Mesh[] = [];
+  const planes: Mesh[] = [];
+  const wall = merged(mine.map(p => block(p, 0.6, 1, STEP + 0.05, 0.5)));
+  let removeWall = () => {};
+  if (wall) {
+    wall.isVisible = false;
+    removeWall = staticMesh(wall);
+  }
+
+  for (const p of boards.filter(inside)) {
+    const fx = Math.sin(p.a), fz = Math.cos(p.a);
+    posts.push(block(p, 0.3, 4.8, 0.3, 2.4));
+    const i = Math.abs(Math.round(p.x + p.z)) % ADS.length;
+    // দুই দিকের গাড়ির জন্য দুই ফলক (এক ফলকে পেছন থেকে লেখা উল্টো দেখায়)
+    for (const face of [1, -1]) {
+      const plane = CreatePlane("medianAd", { width: 3.6, height: 1.8 }, scene);
+      plane.position.set(p.x + fx * face * 0.18, 5.7, p.z + fz * face * 0.18);
+      plane.rotation.y = Math.atan2(-fx * face, -fz * face);
+      plane.material = adMat(i);
+      planes.push(plane);
+    }
+  }
+  const post = merged(posts);
+  if (post) post.material = mat("#555555");
+
+  return () => {
+    for (const m of [...strips, post, ...planes]) m?.dispose();
+    removeWall();
+  };
+}

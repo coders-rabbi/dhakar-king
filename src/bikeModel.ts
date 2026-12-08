@@ -1,0 +1,20 @@
+import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
+import { model } from "./assets";
+import { scene } from "./scene";
+
+// বাইক ও চালক (public/models/)
+export function bikeModel(recolor: Record<string, string> = {}) {
+  const root = new TransformNode("bikeRoot", scene);
+  model("bike", root, recolor);
+  model("rider", root, recolor);
+  model("rider_stop", root, recolor).setEnabled(false);
+  return root;
+}
+
+// থেমে থাকলে চালক বাম পা মাটিতে নামায়; hidden = চালক না দেখানো (চালকের চোখে ভিউ)
+export function footDown(root: TransformNode, down: boolean, hidden = false) {
+  for (const part of root.getChildren()) {
+    if (part.name === "rider") part.setEnabled(!down && !hidden);
+    if (part.name === "rider_stop") part.setEnabled(down && !hidden);
+  }
+}

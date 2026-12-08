@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="bn">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Test-name</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;font-family:system-ui,sans-serif;color:#fff}
+canvas{width:100%;height:100%;display:block;touch-action:none}
+.p{position:fixed;background:#000a;border-radius:8px;padding:8px 12px}
+#hud{top:10px;left:10px}#msg{top:60px;left:10px}#msg:empty{display:none}
+#arrow{position:fixed;top:100px;left:50%;font-size:48px;color:#ffd600;text-shadow:0 0 4px #000}
+#help{bottom:10px;left:10px;font-size:13px}
+#pad{position:fixed;bottom:10px;right:10px;display:none;gap:6px}
+#pad button{width:62px;height:62px;font-size:24px;border-radius:12px;border:0;background:#000a;color:#fff;touch-action:none;user-select:none}
+@media (pointer:coarse){#pad{display:flex}#help{display:none}}
+</style>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div class="p" id="hud">লোড হচ্ছে… (ইন্টারনেট লাগবে)</div><div class="p" id="msg"></div><div id="arrow">▲</div>
+<div class="p" id="help">W/↑ গতি · S/↓ ব্রেক-পেছনে · A D / ← → ঘোরা · Space থামা</div>
+<div id="pad"><button data-key="KeyA">◀</button><button data-key="KeyD">▶</button><button data-key="KeyS">▼</button><button data-key="KeyW">▲</button></div>
+<script src="https://cdn.jsdelivr.net/npm/babylonjs@8/babylon.js"></script>
+<script>
+/*GAME*/
+</script>
+</body>
+</html>
