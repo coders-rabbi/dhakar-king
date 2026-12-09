@@ -286,6 +286,23 @@ def rider_stop():
     biker(SHIRT, HELMET, (-0.28, 0.94), (0.1, 0.84), (-0.12, 0.47), (0.05, 1.33), (0.4, 0.99), foot_down=True)
 
 
+def rider_hands():
+    """চালকের চোখে ভিউতে শুধু হ্যান্ডেল ধরা দুই হাত (কবজির আগের অংশ ও দস্তানা); rider-এর সাথে মাপ এক"""
+    mix = lambda a, b, k: tuple(p + (q - p) * k for p, q in zip(a, b))
+    shoulder, hand = (0.05, 1.33), (0.4, 0.99)
+    elbow = (hand[0] * 0.45 + shoulder[0] * 0.55 - 0.04, hand[1] * 0.45 + shoulder[1] * 0.55 - 0.04)
+    wrist = (hand[0] - 0.05, hand[1] + 0.01)
+    for s in (-1, 1):
+        # চোখ থেকে দেখলে বাহু ছবির নিচের কোণ থেকে হ্যান্ডেলে আসে: কনুই নিচে-বাইরে (ছবির বাইরে) রাখা
+        low_elbow = (s * 0.46, -0.02, 0.93)
+        cone(low_elbow, (s * 0.32, *wrist), 0.06, 0.043, SHIRT)
+        cone((s * 0.311, *mix(elbow, wrist, 0.82)), (s * 0.322, *wrist), 0.05, 0.048, GLOVE)
+        blob((0.045, 0.062, 0.042), (s * 0.33, *hand), GLOVE, 2)
+        # হ্যান্ডেল মুঠো করে ধরা আঙুল
+        rod((s * 0.3, hand[0] + 0.02, hand[1] + 0.035), (s * 0.375, hand[0] + 0.0, hand[1] + 0.03), 0.022, GLOVE, 6)
+        rod((s * 0.3, hand[0] + 0.035, hand[1] - 0.005), (s * 0.375, hand[0] + 0.015, hand[1] - 0.01), 0.02, GLOVE, 6)
+
+
 def pillion():
     sitting(GREEN, ("passengerHelmet", "eeeeee"), (-0.66, 1.04), (-0.34, 0.94), (-0.52, 0.56), (-0.52, 1.5), (-0.28, 1.14))
 
@@ -431,8 +448,21 @@ def car():
     box((0.42, 0.02, 0.11), (0, -2.255, 0.5), plate)
 
 
+def label(text, at, size, tilt, material, depth=0.006):
+    """সামনের দিকে মুখ করা লেখা (সামনে থেকে পড়া যায়); tilt = ওপরের অংশ পেছনে কত হেলানো (রেডিয়ান)"""
+    bpy.ops.object.text_add(location=place(at), rotation=(math.pi / 2 - tilt, 0, 0))
+    t = bpy.context.object
+    t.data.body = text
+    t.data.size = size
+    t.data.extrude = depth
+    t.data.align_x = "CENTER"
+    t.data.align_y = "CENTER"
+    bpy.ops.object.convert(target="MESH")
+    finish(material)
+
+
 def cng():
-    """ঢাকার সবুজ CNG অটোরিকশা: ক্যানভাসের ছাদ, লোহার জালির দরজা"""
+    """ঢাকার সবুজ CNG অটোরিকশা: ক্যানভাসের ছাদ, লোহার জালির দরজা, সামনে "CNG" লেখা, পেছনে নিচে ইঞ্জিন"""
     green = ("cngBody", "1e6b3f")
     canvas = ("canopy", "3e4a36")
     seat = ("seat", "1f2b22")
@@ -458,6 +488,8 @@ def cng():
     finish(METAL)
     rod((-0.2, 1.33, 0.44), (0.2, 1.33, 0.44), 0.018, METAL, 6)
     box((0.3, 0.02, 0.14), (0, 1.15, 0.8), ("plate", "f2f2f2"))
+    # কাচের নিচের হেলানো অংশে "CNG" লেখা (ঢাল ~২৪°)
+    label("CNG", (0, 1.103, 1.09), 0.17, math.atan2(0.12, 0.27), ("cngText", "f5f5f5"))
     # চালকের সিট ও হ্যান্ডেল
     box((0.45, 0.35, 0.1), (0, 0.3, 0.95), seat)
     box((0.45, 0.06, 0.35), (0, 0.12, 1.15), seat)
@@ -493,6 +525,23 @@ def cng():
     box((0.36, 0.02, 0.18), (0, -1.29, 0.55), ("plate", "f2f2f2"))
     rod((-0.6, -1.4, 0.5), (0.6, -1.4, 0.5), 0.025, METAL, 6)
     rod((-0.6, -1.36, 0.62), (0.6, -1.36, 0.62), 0.02, METAL, 6)
+    # ইঞ্জিন: যাত্রীর বেঞ্চের নিচে, পেছনের দুই চাকার মাঝে; পেছনটা বডির বাইরে একটু বেরিয়ে থাকে (পেছন থেকে দেখা যায়)
+    engine = ("engine", "2b2d30")
+    box((0.56, 0.6, 0.22), (0, -1.08, 0.23), engine)
+    box((0.4, 0.4, 0.08), (0, -1.0, 0.1), engine)  # তেলের খোল
+    for k in range(5):  # সিলিন্ডারের ঠান্ডা করার পাখনা, বডির ঠিক পেছনে
+        box((0.36, 0.1, 0.02), (0.05, -1.4, 0.17 + k * 0.045), METAL)
+    box((0.28, 0.08, 0.24), (0.05, -1.4, 0.26), engine)
+    rod((0.2, -1.0, 0.25), (0.34, -1.0, 0.25), 0.13, engine, 16)  # পাশে বেল্টের গোল ঢাকনা
+    rod((0.34, -1.0, 0.25), (0.36, -1.0, 0.25), 0.09, METAL, 16)
+    # সাইলেন্সার: ইঞ্জিন থেকে পেছনে বের হওয়া পাইপ
+    rod((-0.2, -1.05, 0.2), (-0.32, -1.25, 0.22), 0.03, METAL, 8)
+    rod((-0.32, -1.25, 0.22), (-0.34, -1.5, 0.26), 0.06, METAL, 12)
+    rod((-0.34, -1.49, 0.26), (-0.345, -1.53, 0.265), 0.04, TYRE, 10)
+    # পেছনের নিচের দেয়ালে ইঞ্জিনের বাতাস যাওয়ার জালি
+    for k in range(4):
+        for s in (-1, 1):
+            box((0.17, 0.02, 0.025), (s * 0.3, -1.285, 0.4 + k * 0.05), engine)
     # ক্যানভাসের ছাদ ও পেছনের পর্দা, ছোট পেছনের জানালা
     panel([(0.9, 1.62, 1), (0.86, 1.77, 1), (-1.24, 1.77, 1), (-1.32, 1.66, 1), (-1.32, 1.62, 1)], 0.67, canvas)
     box((1.3, 0.05, 0.52), (0, -1.3, 1.39), canvas)
@@ -576,6 +625,67 @@ def ambulance():
             rim_wheel(s * 0.88, fw, 0.36, 0.24, 6)
 
 
+# ---------- মেট্রো রেল (লাইন ৬ ধাঁচের): সাদা শরীর, জানালার ওপরে সবুজ দাগ, দরজায় লাল দাগ, চালকের মাথা সবুজ-কালো কাচ, নিচে লাল ----------
+# এক বগি ২০ মি; মাটি = রেলের ওপরের তল; সামনে = +forward (চালকের বগির নাক)
+M_WHITE = ("metroWhite", "f2f2ef")
+M_GREEN = ("metroGreen", "1e9e58")
+M_RED = ("metroRed", "d7262c")
+M_WINDOW = ("metroWindow", "6f777e")
+M_DOOR = ("metroDoor", "dcdfe2")
+M_ROOF = ("metroRoof", "cfd3d6")
+M_GLASS = ("glass", "1d2a36")
+
+
+def metro_body(back, front, doors, windows):
+    """বগির শরীর back থেকে front পর্যন্ত (সামনে মিটারে); doors/windows = দরজা-জানালার মাঝ"""
+    length, mid = front - back, (front + back) / 2
+    box((2.9, length, 2.65), (0, mid, 2.425), M_WHITE)
+    box((2.7, length, 0.2), (0, mid, 3.85), M_ROOF)
+    box((2.92, length, 0.14), (0, mid, 3.5), M_GREEN)  # জানালার ওপরের সবুজ দাগ
+    box((2.4, length - 1, 0.55), (0, mid, 0.85), DARK)  # নিচের কাঠামো
+    for fw in (mid - length * 0.28, mid + length * 0.28):
+        box((1.6, 3.0, 0.32), (0, fw, 4.1), ("metroAC", "bfc4c8"))  # ছাদের এসি
+    for s in (-1, 1):
+        for fw in doors:
+            box((0.03, 1.4, 2.0), (s * 1.455, fw, 2.15), M_DOOR)
+            box((0.04, 0.07, 2.0), (s * 1.462, fw, 2.15), M_RED)  # দুই পাল্লার মাঝে লাল দাগ
+            for k in (-1, 1):
+                box((0.04, 0.42, 0.75), (s * 1.465, fw + k * 0.36, 2.62), M_WINDOW)
+        for fw, w in windows:
+            box((0.03, w, 0.85), (s * 1.458, fw, 2.65), M_WINDOW)
+    for fw in (mid - length * 0.33, mid + length * 0.33):  # দুই বগি-চাকার সেট
+        box((2.2, 2.6, 0.3), (0, fw, 0.6), DARK)
+        for s in (-1, 1):
+            for k in (-1, 1):
+                rod((s * 0.82, fw + k * 0.95, 0.43), (s * 0.7, fw + k * 0.95, 0.43), 0.43, ("metroWheel", "3a3d42"), 12)
+
+
+def metro_car():
+    """মাঝের বগি: দুই পাশে চারটা করে দরজা, দুই মাথায় বগির মাঝের ঢাকা পথ"""
+    metro_body(-10, 10, (-7.2, -2.4, 2.4, 7.2), ((-9.1, 1.1), (-4.8, 2.4), (0, 2.4), (4.8, 2.4), (9.1, 1.1)))
+    for fw in (-10.1, 10.1):
+        box((1.7, 0.3, 2.5), (0, fw, 2.3), DARK)
+
+
+def metro_cab():
+    """চালকের বগি: সামনে সবুজ মাথা, কালো কাচ, মাঝে সাদা আর হেডলাইট, নিচে লাল"""
+    metro_body(-10, 8.6, (-7.2, -2.4, 2.4), ((-9.1, 1.1), (-4.8, 2.4), (0, 2.4), (5.0, 2.2), (7.7, 1.0)))
+    box((1.7, 0.3, 2.5), (0, -10.1, 2.3), DARK)
+    # নাক: পাশ থেকে দেখা আকৃতি (সামনে, উপরে, চওড়ার অনুপাত)
+    panel([(8.55, 0.6, 1), (9.9, 0.6, 0.85), (10.15, 0.95, 0.92), (10.15, 1.4, 0.97), (8.55, 1.4, 1)], 1.45, M_RED)
+    panel([(8.55, 1.4, 1), (10.15, 1.4, 0.97), (10.1, 2.4, 1), (8.55, 2.4, 1)], 1.45, M_WHITE)
+    panel([(8.55, 2.4, 1), (10.1, 2.4, 1), (9.85, 3.45, 0.95), (9.35, 3.9, 0.88), (8.55, 3.95, 0.93)], 1.45, M_GREEN)
+    panel([(10.105, 2.52, 0.84), (10.15, 2.52, 0.84), (9.93, 3.36, 0.8), (9.885, 3.36, 0.8)], 1.45, M_GLASS)  # সামনের কাচ
+    box((1.2, 0.05, 0.16), (0, 9.42, 3.72), M_GLASS)  # গন্তব্যের বোর্ড
+    box((1.0, 0.03, 0.08), (0, 9.45, 3.72), ("metroLed", "ffb300"))
+    for s in (-1, 1):
+        box((0.42, 0.06, 0.26), (s * 0.85, 10.14, 1.95), ("metroLamp", "e9eef2"))  # হেডলাইটের ঘর
+        for k in (-1, 1):
+            blob((0.07, 0.03, 0.07), (s * 0.85 + k * 0.1, 10.17, 1.95), LIGHT, 1)
+        box((0.03, 1.0, 0.75), (s * 1.46, 8.9, 2.75), M_GLASS)  # চালকের পাশের জানালা
+    box((0.35, 0.4, 0.3), (0, 10.25, 0.8), DARK)  # কাপলার
+
+
 def export(build):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     build()
@@ -591,7 +701,7 @@ def export(build):
 
 os.makedirs(OUT, exist_ok=True)
 only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-for model in (bike, rider, rider_stop, pillion, person, walker_body, walker_body2, walker_thigh, walker_shin, walker_arm,
-              tree, tree_low, lamp, lamp_low, car, cng, bus, ambulance):
+for model in (bike, rider, rider_stop, rider_hands, pillion, person, walker_body, walker_body2, walker_thigh, walker_shin, walker_arm,
+              tree, tree_low, lamp, lamp_low, car, cng, bus, ambulance, metro_car, metro_cab):
     if not only or model.__name__ in only:
         export(model)

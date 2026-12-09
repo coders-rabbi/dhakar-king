@@ -13,6 +13,7 @@ import { buildZebras } from "./zebras";
 import { buildMetro } from "./metro";
 import { buildMedian } from "./median";
 import { buildProps } from "./props";
+import { buildRoadWalls } from "./roadwalls";
 
 const LOAD = 340; // m: কুয়াশা 330 m-এ শেষ
 const DROP = 420; // সীমানায় বারবার লোড-আনলোড এড়াতে একটু বেশি
@@ -65,6 +66,7 @@ async function load([i, j]: [number, number], smooth = false) {
     () => buildDetails(x0, z0, TILE),
     () => buildCompounds(x0, z0, TILE),
     () => buildShops(x0, z0, TILE),
+    () => buildRoadWalls(x0, z0, TILE, around),
     () => buildMedian(x0, z0, TILE),
     () => buildMetro(x0, z0, TILE),
   ];

@@ -10,7 +10,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { mat, scene } from "./scene";
 import { loading } from "./loading";
 
-const NAMES = ["bike", "rider", "rider_stop", "pillion", "person", "walker_body", "walker_body2", "walker_thigh", "walker_shin", "walker_arm", "tree", "tree_low", "lamp", "lamp_low", "car", "cng", "bus", "ambulance"] as const;
+const NAMES = ["bike", "rider", "rider_stop", "rider_hands", "pillion", "person", "walker_body", "walker_body2", "walker_thigh", "walker_shin", "walker_arm", "tree", "tree_low", "lamp", "lamp_low", "car", "cng", "bus", "ambulance", "metro_car", "metro_cab"] as const;
 export type ModelName = (typeof NAMES)[number];
 
 // Blender-এর material নাম ধরে রাখা হয়, যাতে পরে রং বদলানো যায়

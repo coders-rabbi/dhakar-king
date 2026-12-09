@@ -155,14 +155,20 @@ const motor = (() => {
 
 const GEARS = [0, 20, 40, 62, 88, 118, 150]; // km/h: প্রতিটা গিয়ারের সীমা
 
-// kmh = গতি, gas = এক্সেলেটর চাপা কি না
-export function updateEngine(kmh: number, gas: boolean, on = true) {
+// গিয়ার (0 = নিউট্রাল, থেমে থাকলে) ও গিয়ারের ভেতরে ইঞ্জিনের ঘোরা 0..1; শব্দ ও মিটার (dash.ts) দুটোই এটা ব্যবহার করে
+export function engineState(kmh: number, gas: boolean) {
   let g = GEARS.findIndex(top => kmh < top) - 1;
   if (g < 0) g = GEARS.length - 2; // সবচেয়ে উঁচু গিয়ার
   const lo = GEARS[g], hi = GEARS[Math.min(GEARS.length - 1, g + 1)];
   let rpm = Math.min(1, (kmh - lo) / (hi - lo)); // গিয়ারের ভেতরে 0..1
   rpm = kmh < 2 ? 0 : 0.2 + 0.8 * rpm;
   if (gas) rpm = Math.min(1, rpm + 0.12);
+  return { gear: kmh < 2 ? 0 : g + 1, rpm };
+}
+
+// kmh = গতি, gas = এক্সেলেটর চাপা কি না
+export function updateEngine(kmh: number, gas: boolean, on = true) {
+  const { rpm } = engineState(kmh, gas);
   const fire = 30 + 85 * rpm; // Hz
   const now = ctx.currentTime;
   motor.main.frequency.setTargetAtTime(fire, now, 0.06);

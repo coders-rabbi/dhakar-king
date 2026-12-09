@@ -12,6 +12,7 @@ import { model } from "./assets";
 import { NOT_SEEN_BY_RAYS, step } from "./physics";
 import { keys } from "./input";
 import { view } from "./settings";
+import { createDash } from "./dash";
 
 export const gasPressed = () => !!(keys.KeyW || keys.ArrowUp);
 export const bikeLean = () => (down ? 0 : lean); // পা নামানো অবস্থায় ক্যামেরা সোজা থাকে
@@ -20,6 +21,7 @@ export const bikeLean = () => (down ? 0 : lean); // পা নামানো �
 export const me = { ...start, v: 0 };
 
 const bike = bikeModel();
+createDash(bike); // চালকের চোখে ভিউতে মিটার প্যানেল
 const pillion = model("pillion", bike);
 pillion.setEnabled(false);
 

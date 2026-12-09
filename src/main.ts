@@ -14,13 +14,15 @@ import { bikeLean, createBikeBody, drive, gasPressed, me, placeBike } from "./pl
 import { initPhysics } from "./physics";
 import { copPosition, updatePolice, violate, wanted } from "./police";
 import { updateEngine, updateSounds } from "./sound";
+import { updateDash } from "./dash";
+import { updateMetroTrains } from "./metroTrain";
 import { updateMinimap } from "./minimap";
 import { bigMapOpen } from "./bigmap";
 import { pathTo } from "./roadGraph";
 import type { P } from "./config";
 import { riding, ridersNear, target, targetName, updatePassenger } from "./passenger";
 import { follow } from "./camera";
-import { ridesOn } from "./settings";
+import { ridesOn, view } from "./settings";
 import { streetName } from "./map";
 import { say, updateHud } from "./hud";
 import { loaded, loading } from "./loading";
@@ -51,6 +53,7 @@ function update(dt: number) {
   updateZebras(dt);
   updateTraffic(dt);
   updateLandmarks(dt, me);
+  updateMetroTrains(dt, me);
   updatePedestrians(dt);
 
   updateTiles(me);
@@ -86,6 +89,7 @@ function update(dt: number) {
   updateMinimap(dt, { me, target, riding, police: cop, clock, route, place: targetName, riders: ridersNear(1500) });
 
   placeBike(dt, turn, kmh);
+  updateDash(dt, kmh, gasPressed(), turn, view() === "rider");
   follow(dt, me.x, me.z, me.a, bikeLean());
   updateHud(dt, { kmh, money, wanted, riding, distance, fps: engine.getFps(), place: riding ? targetName : null, rides: ridesOn() });
 }

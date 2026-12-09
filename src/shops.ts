@@ -1,8 +1,10 @@
 // গলির ধারে একতলা দোকানের সারি (src/data/shops.json): শাটার, ওপরে সাইনবোর্ড, ছাউনি
 // [{ "x": 0, "z": 0, "pattern": "SSPS", "signs": ["...", null] }]: x, z সারির মাঝ (রাস্তার যে পাশে, সেই পাশে বসে),
-// pattern-এর প্রতিটা অক্ষর ৩ মি: S = দোকান, C = টিকেট কাউন্টার (খোলা, কাচ), O = অফিস (চুনকাম, দরজা, জানালা), P = দেয়াল
-// signs[i] = pattern-এর i নম্বর ঘরের নাম (null বা না দিলে সাধারণ নাম; কোনো আসল দোকান, ব্র্যান্ড বা দলের নাম/প্রতীক নয়)
+// pattern-এর প্রতিটা অক্ষর ৩ মি: S = দোকান, C = টিকেট কাউন্টার (খোলা, কাচ), O = অফিস (চুনকাম, দরজা, জানালা), P = দেয়াল, - = খালি জায়গা
+// walls[i] = "ads/ফাইল.jpg" দিলে সেই ঘরের খোলা পাশের দেয়াল (পাশে অন্য ঘর না থাকলে) জুড়ে ছবি (৪ মি × ৩.৪ মি; ব্যবহারকারীর দেওয়া ছবি)
+// signs[i] = pattern-এর i নম্বর ঘরের নাম (null বা না দিলে সাধারণ নাম; ব্যবহারকারী না দিলে আসল দোকান/ব্র্যান্ডের নাম নয়, কোনো প্রতীক/লোগো নয়)
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
@@ -14,7 +16,7 @@ import { nearestRoad, roadsIn } from "./map";
 import { staticMesh } from "./physics";
 import { mat, scene } from "./scene";
 
-type Row = P & { pattern: string; signs?: (string | null)[] };
+type Row = P & { pattern: string; signs?: (string | null)[]; walls?: (string | null)[] };
 
 const UNIT = 3, DEPTH = 4, HEIGHT = 3.4; // m: এক দোকানের চওড়া, গভীরতা, উচ্চতা
 const FAR = 160;
@@ -26,8 +28,8 @@ const AWNINGS = ["#2f6fb0", "#2e8b57", "#c0392b", "#2f6fb0"];
 const WALL = "#e6e1d6", BODY = "#d6cfc0";
 
 const rows = (raw as unknown as Row[]).filter(r => {
-  const ok = Number.isFinite(r.x) && Number.isFinite(r.z) && typeof r.pattern === "string" && /^[SPCO]+$/.test(r.pattern);
-  if (!ok) console.warn("shops.json: x, z আর pattern (S/C/O/P) লাগবে —", r);
+  const ok = Number.isFinite(r.x) && Number.isFinite(r.z) && typeof r.pattern === "string" && /^[SPCO-]+$/.test(r.pattern);
+  if (!ok) console.warn("shops.json: x, z আর pattern (S/C/O/P/-) লাগবে —", r);
   return ok;
 }).map(r => {
   const { road, t } = nearestRoad(r);
@@ -45,7 +47,7 @@ const rows = (raw as unknown as Row[]).filter(r => {
     const corners = [0, DEPTH].flatMap(d => [-UNIT / 2, UNIT / 2].map(s => ({ x: at.x + road.dx * s + nx * d, z: at.z + road.dz * s + nz * d })));
     const blocked = others.some(o => corners.some(c => nearestRoad(c, [o]).distance < o.w / 2 + 0.5));
     return { kind, at, blocked, i };
-  }).filter(u => !u.blocked);
+  }).filter(u => !u.blocked && u.kind !== "-");
   return { ...r, nx, nz, dx: road.dx, dz: road.dz, front, half, units };
 });
 type Placed = (typeof rows)[number];
@@ -147,6 +149,24 @@ function buildRow(r: Placed, rowIndex: number) {
     hit.bakeCurrentTransformIntoVertices();
     hit.isVisible = false;
     colliders.push(staticMesh(hit));
+
+    // খোলা পাশের দেয়াল জুড়ে ছবি
+    const picture = r.walls?.[u.i];
+    if (picture) {
+      const m = new StandardMaterial("shopWallImage", scene);
+      m.emissiveTexture = new Texture(`${import.meta.env.BASE_URL}${picture}`, scene);
+      m.disableLighting = true;
+      signMats.push(m);
+      for (const s of [-1, 1]) {
+        if (r.units.some(o => o.i === u.i + s)) continue; // পাশে অন্য ঘর
+        const ox = r.dx * s, oz = r.dz * s; // দেয়াল থেকে বাইরের দিক
+        const plane = CreatePlane("shopWallImage", { width: DEPTH, height: HEIGHT }, scene);
+        plane.position.set(u.at.x + ox * (UNIT / 2 + 0.02) + r.nx * DEPTH / 2, HEIGHT / 2, u.at.z + oz * (UNIT / 2 + 0.02) + r.nz * DEPTH / 2);
+        plane.rotation.y = Math.atan2(-ox, -oz);
+        plane.material = m;
+        meshes.push(plane);
+      }
+    }
 
     const given = r.signs?.[u.i] ?? undefined; // pattern-এর একই ঘরের নাম
     if (u.kind === "P") {

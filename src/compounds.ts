@@ -1,7 +1,7 @@
 // ঘেরা জায়গা (থানা, স্কুল): রাস্তার ধারে সীমানা দেয়াল, গেট ও গেটের নামফলক — src/data/compounds.json
 // x, z: গেটের কাছের যেকোনো জায়গা (P চাপলে কপি হওয়া জায়গা চলে); দেয়াল কাছের রাস্তা বরাবর গেটের
 // বাঁয়ে left আর ডানে right মিটার (রাস্তা থেকে গেটের দিকে তাকিয়ে)। building দিলে OSM-এর সেই নামের
-// বিল্ডিংয়ের উচ্চতা (height) ও ধরন (kind) বদলায়
+// বিল্ডিংয়ের উচ্চতা (height) ও ধরন (kind) বদলায়। street দিলে শুধু সেই নামের রাস্তা ধরে (মোড়ের কাছে গলির বদলে বড় রাস্তা)
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -11,13 +11,13 @@ import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import raw from "./data/compounds.json";
 import type { P } from "./config";
-import { nearestRoad, onRoad, roadsIn, type Building } from "./map";
+import { nearestRoad, onRoad, roadsIn, streetNames, type Building } from "./map";
 import { staticMesh } from "./physics";
 import { mat, scene } from "./scene";
 
 type Style = "thana" | "school";
 type Compound = P & {
-  name: string; top?: string; sub?: string; style: Style; left: number; right: number;
+  name: string; top?: string; sub?: string; style: Style; left: number; right: number; street?: string;
   building?: string; height?: number; kind?: string;
 };
 
@@ -27,7 +27,7 @@ const WALL = 1.7, RAIL = 0.9; // দেয়াল ও ওপরের গ্�
 const PILLAR_GAP = 3;
 const GATE_TOP = 3.6; // গেটের খুঁটির উচ্চতা; ফলক এর ওপরে, যাতে ক্যামেরা ঢোকার সময় ফলকে না লাগে
 
-const look = {
+export const look = {
   thana: { wall: "#9c4b37", cap: "#e6e2d8", pillar: "#e6e2d8", gatePillar: "#e6e2d8" },
   school: { wall: "#e3d7bb", cap: "#bfa98a", pillar: "#a0673f", gatePillar: "#a0673f" },
 };
@@ -40,7 +40,7 @@ const compounds = (raw as unknown as Compound[]).filter(c => {
   if (!ok) console.warn("compounds.json: name, style (thana/school), x, z লাগবে —", c);
   return ok;
 }).map(c => {
-  const { road, t } = nearestRoad(c);
+  const { road, t } = nearestRoad(c, undefined, r => r.connected && (!c.street || streetNames[r.name] === c.street));
   const at = onRoad(road, t, 0);
   const side = (c.x - at.x) * -road.dz + (c.z - at.z) * road.dx >= 0 ? 1 : -1;
   const gate = onRoad(road, t, side * setback(road.w));
@@ -81,7 +81,7 @@ function texture(name: string, w: number, h: number, draw: (ctx: CanvasRendering
 }
 
 let shared: { brick: StandardMaterial; rail: StandardMaterial } | undefined;
-function materials() {
+export function materials() { // ইট ও গ্রিল (রাস্তার ধারের দেয়ালেও, roadwalls.ts)
   if (shared) return shared;
   // ইট: ১ টেক্সচার = ২ মি × ০.৬ মি
   const brick = new StandardMaterial("brick", scene);

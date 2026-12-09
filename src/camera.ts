@@ -1,5 +1,5 @@
 // দুই রকম ভিউ (settings.ts, C চাপলে বদলায়):
-// chase = বাইকের পেছন থেকে অনুসরণ, মাঝে দেয়াল পড়লে কাছে আসে; rider = চালকের চোখে, হ্যান্ডেল দেখা যায়
+// chase = বাইকের পেছন থেকে অনুসরণ, মাঝে দেয়াল পড়লে কাছে আসে; rider = চালকের চোখে, হ্যান্ডেল ও তাতে দুই হাত দেখা যায়
 import { FreeCamera } from "@babylonjs/core/Cameras/freeCamera";
 import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { scene } from "./scene";
@@ -21,10 +21,10 @@ export function follow(dt: number, x: number, z: number, a: number, lean = 0) {
     tilt = snap ? lean : tilt + (lean - tilt) * Math.min(1, dt * 6);
     camera.minZ = 0.1;
     camera.fov = 1.1;
-    // হেলমেটের ভেতরে চোখ (সিটের একটু পেছনে-ওপরে), নিচে হ্যান্ডেল-ট্যাংক দেখা যায়; বাইকের সাথে পাশে হেলে
-    const back = -0.22, h = 1.42, side = Math.sin(tilt) * h;
+    // হেলমেটের ভেতরে চোখ (সিটের একটু পেছনে-ওপরে), নিচে হ্যান্ডেল-ট্যাংক আর হ্যান্ডেল ধরা হাত (rider_hands) দেখা যায়; বাইকের সাথে পাশে হেলে
+    const back = -0.26, h = 1.42, side = Math.sin(tilt) * h;
     camera.position.set(x + fx * back - fz * side, h * Math.cos(tilt), z + fz * back + fx * side);
-    camera.setTarget(new Vector3(x + fx * 25, h - 25 * Math.tan(0.1), z + fz * 25)); // ~৬° নিচে তাকানো
+    camera.setTarget(new Vector3(x + fx * 25, h - 25 * Math.tan(0.14), z + fz * 25)); // ~৮° নিচে তাকানো
     camera.rotation.z = tilt * 0.8;
     return;
   }

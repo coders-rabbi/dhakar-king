@@ -1,6 +1,7 @@
 // প্রধান রাস্তার ডিভাইডার ও তার ওপরের বিলবোর্ড
 // একমুখী জোড়া লেনে দুটোর মাঝামাঝি, দ্বিমুখী রাস্তায় মাঝরেখা বরাবর
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
+import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
@@ -16,6 +17,23 @@ import { mat, scene } from "./scene";
 // লেখা বদলাতে এই তালিকা বদলান
 const ADS = ["Dhakar King Rides", "হেলমেট পরুন", "এখানে বিজ্ঞাপন দিন", "চা ঘর ☕", "ধীরে চালান"];
 const COLORS = ["#b3261e", "#1b5e9c", "#2e7d32"];
+
+// এই জায়গাগুলোর ১০ মি-এর মধ্যের বিলবোর্ড বসে না (ডিভাইডার থাকে); গেমে P চেপে পাওয়া x, z
+const NO_BOARD: P[] = [
+  { x: 1250.7, z: -654.9 }, // মিরপুর রোড-১৪: "আমরা সবাই হাদি হবো" ব্যানারের সামনের "হেলমেট পরুন"
+];
+
+// এই জায়গাগুলোর ১০ মি-এর মধ্যের বিলবোর্ডে লেখার বদলে ছবি (public/-এর ভেতরে; ব্যবহারকারীর দেওয়া); aspect = চওড়া/উঁচু
+const DEC1 = { image: "ads/16-december-1.jpg", aspect: 512 / 385 }, DEC2 = { image: "ads/16-december-2.jpg", aspect: 768 / 429 };
+const IMAGE_BOARDS: (P & { image: string; aspect: number })[] = [
+  // মিরপুর রোড-১৪: কাফরুল থানা থেকে ১ নম্বর বিল্ডিং পর্যন্ত, ১৬ ডিসেম্বর বিজয় দিবস
+  { x: 1300.9, z: -690.1, ...DEC2 },
+  { x: 1212.6, z: -623.0, ...DEC1 },
+  { x: 1165.8, z: -582.1, ...DEC2 },
+  { x: 1120.1, z: -541.3, ...DEC1 },
+  { x: 1075.0, z: -501.0, ...DEC2 },
+];
+const IMAGE_H = 2; // m: ছবির বিলবোর্ডের উচ্চতা (চওড়া ছবির অনুপাতে)
 
 const STEP = 2; // m: ডিভাইডারের এক টুকরো
 const EVERY = 60; // m: দুই বিলবোর্ডের দূরত্ব
@@ -93,7 +111,9 @@ function plan(x: number, z: number) {
   for (const p of pieces) {
     if (!nearPillar(p, 5) && !boards.some(b => Math.hypot(b.x - p.x, b.z - p.z) < EVERY)) boards.push(p);
   }
-  const layout = { pieces, boards };
+  // বাদ দেওয়া জায়গার বিলবোর্ড সরানো (পরের বিলবোর্ডগুলো যেখানে ছিল সেখানেই থাকে)
+  const kept = boards.filter(b => !NO_BOARD.some(q => Math.hypot(b.x - q.x, b.z - q.z) < 10));
+  const layout = { pieces, boards: kept };
   layouts.set(key, layout);
   return layout;
 }
@@ -108,6 +128,18 @@ function adMat(i: number) {
     m.emissiveTexture = tex;
     m.disableLighting = true;
     adMats.set(i, m);
+  }
+  return m;
+}
+
+const imageMats = new Map<string, StandardMaterial>();
+function imageMat(file: string) {
+  let m = imageMats.get(file);
+  if (!m) {
+    m = new StandardMaterial("medianImage", scene);
+    m.emissiveTexture = new Texture(`${import.meta.env.BASE_URL}${file}`, scene);
+    m.disableLighting = true;
+    imageMats.set(file, m);
   }
   return m;
 }
@@ -147,12 +179,14 @@ export function buildMedian(x0: number, z0: number, size: number) {
     const fx = Math.sin(p.a), fz = Math.cos(p.a);
     posts.push(block(p, 0.3, 4.8, 0.3, 2.4));
     const i = Math.abs(Math.round(p.x + p.z)) % ADS.length;
+    const pic = IMAGE_BOARDS.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 10);
+    const [w, h] = pic ? [IMAGE_H * pic.aspect, IMAGE_H] : [3.6, 1.8];
     // দুই দিকের গাড়ির জন্য দুই ফলক (এক ফলকে পেছন থেকে লেখা উল্টো দেখায়)
     for (const face of [1, -1]) {
-      const plane = CreatePlane("medianAd", { width: 3.6, height: 1.8 }, scene);
-      plane.position.set(p.x + fx * face * 0.18, 5.7, p.z + fz * face * 0.18);
+      const plane = CreatePlane("medianAd", { width: w, height: h }, scene);
+      plane.position.set(p.x + fx * face * 0.18, 4.8 + h / 2, p.z + fz * face * 0.18);
       plane.rotation.y = Math.atan2(-fx * face, -fz * face);
-      plane.material = adMat(i);
+      plane.material = pic ? imageMat(pic.image) : adMat(i);
       planes.push(plane);
     }
   }

@@ -38,7 +38,7 @@ const scatter = (from: typeof treeMasters, spots: Spot[]) => from.flatMap(master
   return copy;
 }));
 
-function insideBuilding(buildings: Building[], p: P, margin: number) {
+export function insideBuilding(buildings: Building[], p: P, margin: number) {
   return buildings.some(([, pts]) => {
     let inside = false;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {

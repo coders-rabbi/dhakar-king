@@ -1,0 +1,225 @@
+{
+ "radius": 900,
+ "places": [
+  {
+   "name": "Bhashantek",
+   "x": 2159.2,
+   "z": 724.3
+  },
+  {
+   "name": "Duaripara",
+   "x": -1230.1,
+   "z": 2247.1
+  },
+  {
+   "name": "East Kafrul",
+   "x": 1913.3,
+   "z": -2176.3
+  },
+  {
+   "name": "East Kazipara",
+   "x": 755.9,
+   "z": -873.7
+  },
+  {
+   "name": "East Monipur",
+   "x": -2.5,
+   "z": -548.4
+  },
+  {
+   "name": "East Shewrapara",
+   "x": 858.1,
+   "z": -1425.5
+  },
+  {
+   "name": "Extended Pallabi",
+   "x": -886.8,
+   "z": 1797.8
+  },
+  {
+   "name": "Ibrahimpur",
+   "x": 1600.4,
+   "z": -1300.8
+  },
+  {
+   "name": "Kafrul",
+   "x": 1731.8,
+   "z": -1995.3
+  },
+  {
+   "name": "Kalshi",
+   "x": 890.3,
+   "z": 1641.3
+  },
+  {
+   "name": "Kazipara",
+   "x": 405.8,
+   "z": -871.7
+  },
+  {
+   "name": "Middle Monipur",
+   "x": -269.6,
+   "z": -835.1
+  },
+  {
+   "name": "Mirpur",
+   "x": -461.3,
+   "z": 588.1
+  },
+  {
+   "name": "Mirpur 1",
+   "x": -1657.4,
+   "z": -574.0
+  },
+  {
+   "name": "Mirpur 10",
+   "x": 289.7,
+   "z": 370.4
+  },
+  {
+   "name": "Mirpur 11",
+   "x": 358.3,
+   "z": 1207.2
+  },
+  {
+   "name": "Mirpur 12",
+   "x": 111.8,
+   "z": 2037.2
+  },
+  {
+   "name": "Mirpur 13",
+   "x": 919.8,
+   "z": -75.7
+  },
+  {
+   "name": "Mirpur 14",
+   "x": 1639.0,
+   "z": -917.0
+  },
+  {
+   "name": "Mirpur 15",
+   "x": 1486.4,
+   "z": -171.3
+  },
+  {
+   "name": "Mirpur 2",
+   "x": -1028.1,
+   "z": -226.8
+  },
+  {
+   "name": "Mirpur 3",
+   "x": -1436.3,
+   "z": 116.4
+  },
+  {
+   "name": "Mirpur 6",
+   "x": -515.7,
+   "z": 381.6
+  },
+  {
+   "name": "Mirpur 7",
+   "x": -566.7,
+   "z": 1253.9
+  },
+  {
+   "name": "Mirpur 9",
+   "x": 593.2,
+   "z": 2780.3
+  },
+  {
+   "name": "Mirpur Cantonment",
+   "x": -918.8,
+   "z": 3550.9
+  },
+  {
+   "name": "Mirpur DOHS",
+   "x": 37.1,
+   "z": 3351.7
+  },
+  {
+   "name": "Mirpur DOHS",
+   "x": 75.7,
+   "z": 3328.8
+  },
+  {
+   "name": "Monipur",
+   "x": -200.2,
+   "z": -704.1
+  },
+  {
+   "name": "North Ibrahimpur",
+   "x": 1489.2,
+   "z": -1075.1
+  },
+  {
+   "name": "North Kafrul",
+   "x": 1594.1,
+   "z": -1753.1
+  },
+  {
+   "name": "Pallabi",
+   "x": -1083.7,
+   "z": 1994.2
+  },
+  {
+   "name": "Pallabi 2",
+   "x": -1579.0,
+   "z": 1828.4
+  },
+  {
+   "name": "Rupnagar",
+   "x": -1431.0,
+   "z": 844.9
+  },
+  {
+   "name": "Senpara Porbota",
+   "x": 338.2,
+   "z": -325.7
+  },
+  {
+   "name": "Shah Ali Bagh",
+   "x": -1249.0,
+   "z": -1069.8
+  },
+  {
+   "name": "Shewrapara",
+   "x": 666.7,
+   "z": -1630.4
+  },
+  {
+   "name": "South Ibrahimpur",
+   "x": 1669.7,
+   "z": -1498.2
+  },
+  {
+   "name": "South Kafrul",
+   "x": 1627.3,
+   "z": -2340.6
+  },
+  {
+   "name": "South Monipur",
+   "x": -125.0,
+   "z": -1296.0
+  },
+  {
+   "name": "West Kafrul",
+   "x": 711.2,
+   "z": -2467.4
+  },
+  {
+   "name": "West Kazipara",
+   "x": 142.1,
+   "z": -1071.3
+  },
+  {
+   "name": "West Monipur",
+   "x": -434.4,
+   "z": -1119.1
+  },
+  {
+   "name": "West Shewrapara",
+   "x": 431.8,
+   "z": -1889.9
+  }
+ ]
+}
