@@ -6,6 +6,7 @@ import "@babylonjs/core/Meshes/instancedMesh";
 import { parts, type ModelName } from "./assets";
 import type { P } from "./config";
 import { scene } from "./scene";
+import { sidewalkY } from "./sidewalks";
 
 const THIGH = 0.43, SHIN = 0.43; // হাঁটু পর্যন্ত, আর হাঁটু থেকে জুতার তলা
 const HIP_Y = THIGH + SHIN;
@@ -98,7 +99,17 @@ export function putPerson(p: Person, at: P, heading: number, y = 0) {
 }
 
 // to-তে সরানো; সরার দিকে মুখ ঘোরে (না সরলে face দিকে, দিলে)
-export function movePerson(p: Person, to: P, dt: number, face?: number, y = 0) {
+// পায়ের উচ্চতা (ফুটপাতের ওপরে না মাটিতে), আধা মিটার সরলে আবার হিসাব
+const feet = new WeakMap<Person, { x: number; z: number; y: number }>();
+function feetY(p: Person, to: P) {
+  const last = feet.get(p);
+  if (last && Math.hypot(last.x - to.x, last.z - to.z) < 0.5) return last.y;
+  const y = sidewalkY(to);
+  feet.set(p, { x: to.x, z: to.z, y });
+  return y;
+}
+
+export function movePerson(p: Person, to: P, dt: number, face?: number, y = feetY(p, to)) {
   const dx = to.x - p.root.position.x, dz = to.z - p.root.position.z, moved = Math.hypot(dx, dz);
   p.root.position.set(to.x, y, to.z);
   if (dt <= 0) return;

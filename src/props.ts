@@ -1,5 +1,6 @@
 // রাস্তার ধারের গাছ ও ল্যাম্পপোস্ট: instancing + LOD
 import "@babylonjs/core/Meshes/instancedMesh";
+import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { parts, type ModelName } from "./assets";
 import type { P } from "./config";
 import { inBounds, nearestRoad, onRoad, roadsIn, type Building } from "./map";
@@ -13,25 +14,33 @@ import { signalsNear } from "./signals";
 
 const NEAR = 45, FAR = 240; // m: এর বেশি দূরে সরল মডেল, আরও দূরে কিছুই না
 
-type Spot = P & { a: number; s: number };
+export type Spot = P & { a: number; s: number; k?: number; y?: number }; // k = গাছের ধরন (TREE_KINDS-এর ঘর), y = মাটি থেকে উচ্চতা
 
 // মূল mesh একবারই বানানো; দূরত্ব অনুযায়ী LOD প্রতিটা কপির জন্য আলাদা
-function masters(high: ModelName, low: ModelName) {
+// near/far: এর বেশি দূরে সরল মডেল / কিছুই না (ছোট জিনিসে কম)
+export function masters(high: ModelName, low: ModelName, near = NEAR, far = FAR) {
   const simple = parts(low);
   return parts(high).map(master => {
-    const far = simple.find(m => m.material === master.material) ?? null; // lamp_low-তে আলোর অংশ নেই
-    master.addLODLevel(NEAR, far);
-    master.addLODLevel(FAR, null);
+    const simpleOf = simple.find(m => m.material === master.material) ?? null; // lamp_low-তে আলোর অংশ নেই
+    master.addLODLevel(near, simpleOf);
+    master.addLODLevel(far, null);
     master.isVisible = false;
     return master;
   });
 }
 
-const treeMasters = masters("tree", "tree_low"), lampMasters = masters("lamp", "lamp_low");
+// গাছ তিন রকম: ছড়ানো ছায়াগাছ, লম্বা ডিম্বাকার গাছ, নারকেল গাছ; share = কত ভাগ, size = মাপের সীমা (ছোট রাস্তায় ছায়াগাছ ছোট)
+const TREE_KINDS = [
+  { masters: masters("tree", "tree_low"), share: 0.45, size: [0.75, 1.05], small: [0.55, 0.75] },
+  { masters: masters("tree_tall", "tree_tall_low"), share: 0.3, size: [0.85, 1.1], small: [0.75, 0.95] },
+  { masters: masters("palm_tree", "palm_low"), share: 0.25, size: [0.85, 1.15], small: [0.8, 1.05] },
+];
+const lampMasters = masters("lamp", "lamp_low");
+const BIG = /^(trunk|primary|secondary|tertiary)$/;
 
-const scatter = (from: typeof treeMasters, spots: Spot[]) => from.flatMap(master => spots.map(p => {
+export const scatter = (from: Mesh[], spots: Spot[]) => from.flatMap(master => spots.map(p => {
   const copy = master.createInstance("prop");
-  copy.position.set(p.x, 0, p.z);
+  copy.position.set(p.x, p.y ?? 0, p.z);
   copy.rotation.y = p.a;
   copy.scaling.setAll(p.s);
   copy.freezeWorldMatrix();
@@ -83,17 +92,22 @@ export function buildProps(x0: number, z0: number, size: number, buildings: Buil
         const lamp = r.kind === "primary" && rnd() < 0.5;
         if ((!lamp && rnd() > 0.35) || !free(p, lamp ? 12 : 7)) continue;
         // ল্যাম্পের হাত রাস্তার দিকে
-        (lamp ? lamps : trees).push({
-          ...p,
-          a: lamp ? Math.atan2(side * r.dz, -side * r.dx) : rnd() * Math.PI * 2,
-          s: lamp ? 1 : 0.8 + rnd() * 0.4,
-        });
+        if (lamp) lamps.push({ ...p, a: Math.atan2(side * r.dz, -side * r.dx), s: 1 });
+        else {
+          let pick = rnd(), k = 0;
+          while (k < TREE_KINDS.length - 1 && (pick -= TREE_KINDS[k].share) > 0) k++;
+          const [lo, hi] = BIG.test(r.kind) ? TREE_KINDS[k].size : TREE_KINDS[k].small;
+          trees.push({ ...p, a: rnd() * Math.PI * 2, s: lo + rnd() * (hi - lo), k });
+        }
         colliders.push(staticBox(0.35, 3, 0.35, p.x, 1.5, p.z));
       }
     }
   }
 
-  const copies = [...scatter(treeMasters, trees), ...scatter(lampMasters, lamps)];
+  const copies = [
+    ...TREE_KINDS.flatMap((kind, k) => scatter(kind.masters, trees.filter(t => t.k === k))),
+    ...scatter(lampMasters, lamps),
+  ];
   return () => {
     for (const c of copies) c.dispose();
     for (const remove of colliders) remove();

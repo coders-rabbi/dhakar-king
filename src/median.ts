@@ -13,6 +13,11 @@ import { signalsNear } from "./signals";
 import { onZebra } from "./zebras";
 import { staticMesh } from "./physics";
 import { mat, scene } from "./scene";
+import { masters, scatter, type Spot } from "./props";
+
+// ডিভাইডারের মাথায় ঝোপ (প্রতি টুকরোয় একটা, কিছু ফাঁক; চারটার একটা গোলাপি ফুলের); বিলবোর্ডের খুঁটি ও মেট্রোর পিলারের কাছে নয়
+const BUSHES = [masters("bush", "bush_low", 30, 160), masters("bush_flower", "bush_flower_low", 30, 160)];
+const MEDIAN_H = 0.5; // m: ডিভাইডারের উচ্চতা
 
 // লেখা বদলাতে এই তালিকা বদলান
 const ADS = ["Dhakar King Rides", "হেলমেট পরুন", "এখানে বিজ্ঞাপন দিন", "চা ঘর ☕", "ধীরে চালান"];
@@ -193,8 +198,18 @@ export function buildMedian(x0: number, z0: number, size: number) {
   const post = merged(posts);
   if (post) post.material = mat("#555555");
 
+  // ঝোপ: জায়গা থেকে হিসাব, তাই আবার লোড হলেও একই
+  const hash = (p: P) => Math.abs(Math.round(p.x * 7.31 + p.z * 3.17)) % 100;
+  const green = mine.filter(p =>
+    hash(p) >= 8 && !nearPillar(p, 2.5) && !boards.some(b => Math.hypot(b.x - p.x, b.z - p.z) < 1.6));
+  const bushes: Spot[] = green.map(p => ({ ...p, y: MEDIAN_H, a: p.a + (hash(p) % 2) * Math.PI, s: 0.9 + (hash(p) % 20) / 100, k: hash(p) % 4 === 0 ? 1 : 0 }));
+  const plants = BUSHES.flatMap((m, k) => scatter(m, bushes.filter(b => b.k === k)));
+  // ঝোপের নিচে মাটি
+  const soil = merged(green.map(p => block(p, 0.5, 0.04, STEP + 0.05, MEDIAN_H + 0.01)));
+  if (soil) soil.material = mat("#4a3826");
+
   return () => {
-    for (const m of [...strips, post, ...planes]) m?.dispose();
+    for (const m of [...strips, post, soil, ...planes, ...plants]) m?.dispose();
     removeWall();
   };
 }

@@ -29,12 +29,17 @@ const TYPES = [
   // বাস শুধু চওড়া রাস্তায়
   { model: "bus", count: 5, speed: 7, size: [2.55, 3.1, 10.3], minRoad: 9, paint: "busBody", rushes: false,
     colors: ["#c62828", "#1e7d46", "#1565c0", "#ef6c00", "#6a1b9a"] },
+  { model: "microbus", count: 5, speed: 8.5, size: [1.95, 2.2, 4.9], minRoad: 6, paint: "mbBody", rushes: false,
+    colors: ["#eeeeee", "#b9bec4", "#f4f1e6", "#26292e"] },
+  // প্যাডেল রিকশা: ধীরে, বাম কিনারা ঘেঁষে (edge), বড় রাস্তায় (ট্রাঙ্ক/প্রাইমারি) যায় না (maxRoad); হর্নের বদলে ঘণ্টি
+  { model: "rickshaw", count: 16, speed: 3.6, size: [1.2, 1.95, 2.9], minRoad: 4, maxRoad: 10, edge: true, paint: "rkHood", rushes: false,
+    colors: ["#1b1b1f", "#1d3f8a", "#7a1418", "#1f5e36", "#5b2a6e"] },
   // অ্যাম্বুলেন্স মাঝে মধ্যে: rare = [না থাকার সময়, থাকার সময়] সেকেন্ডে (এর মধ্যে এলোমেলো)
   { model: "ambulance", count: 1, speed: 12, size: [2.0, 2.45, 5.1], minRoad: 6, paint: "ambBody", rushes: true, colors: [""],
     rare: { away: [90, 180], stay: [50, 80] } },
 ] satisfies {
   model: ModelName; count: number; speed: number; size: number[]; minRoad: number; paint: string; rushes: boolean; colors: string[];
-  rare?: { away: number[]; stay: number[] };
+  rare?: { away: number[]; stay: number[] }; maxRoad?: number; edge?: boolean;
 }[];
 
 const between = ([a, b]: number[]) => a + Math.random() * (b - a);
@@ -50,13 +55,16 @@ type Vehicle = {
 
 export const vehicles: Vehicle[] = [];
 
-const fits = (type: (typeof TYPES)[number], l: Link) => l.allowed && l.road.w >= type.minRoad;
+const fits = (type: (typeof TYPES)[number], l: Link) =>
+  l.allowed && l.road.w >= type.minRoad && l.road.w <= ((type as { maxRoad?: number }).maxRoad ?? Infinity);
 
 // লিংকের শেষ মাথার লক্ষ্যবিন্দু, মাঝরেখার বামে
 function goal(v: Vehicle) {
   const a = nodes[v.from], b = nodes[v.link.to];
   const dx = (b.x - a.x) / v.link.len, dz = (b.z - a.z) / v.link.len;
-  const side = v.link.road.oneway ? 0.8 : v.link.road.w / 4;
+  const w = v.link.road.w;
+  let side = v.link.road.oneway ? 0.8 : w / 4;
+  if ((v.type as { edge?: boolean }).edge) side = Math.max(side, w / 2 - 1); // রিকশা কিনারা ঘেঁষে
   return { x: b.x - dz * side, z: b.z + dx * side, startX: a.x - dz * side, startZ: a.z + dx * side, dx, dz };
 }
 

@@ -16,6 +16,7 @@ import { copPosition, updatePolice, violate, wanted } from "./police";
 import { updateEngine, updateSounds } from "./sound";
 import { updateDash } from "./dash";
 import { updateMetroTrains } from "./metroTrain";
+import { updateLighting } from "./lighting";
 import { updateMinimap } from "./minimap";
 import { bigMapOpen } from "./bigmap";
 import { pathTo } from "./roadGraph";
@@ -54,6 +55,7 @@ function update(dt: number) {
   updateTraffic(dt);
   updateLandmarks(dt, me);
   updateMetroTrains(dt, me);
+  updateLighting(dt, me);
   updatePedestrians(dt);
 
   updateTiles(me);

@@ -221,6 +221,7 @@ const HORNS: Record<string, [number, number]> = { car: [420, 525], cng: [610, 72
 
 export function honk(kind: string, from: P, ears: Ears, long = false) {
   if (ctx.state !== "running") return;
+  if (kind === "rickshaw") return bell(from, ears, long);
   const w = where(ears, from, 140);
   if (w.near <= 0) return;
   const now = ctx.currentTime, loud = 0.02 + 0.33 * w.near * w.near;
@@ -245,5 +246,28 @@ export function honk(kind: string, from: P, ears: Ears, long = false) {
     o.connect(tone);
     o.start(now);
     o.stop(end);
+  }
+}
+
+// রিকশার ঘণ্টি: ধাতব টুং-টাং (কয়েকটা সুর একসাথে, দ্রুত মিলিয়ে যায়); long = তিনবার
+function bell(from: P, ears: Ears, long: boolean) {
+  const w = where(ears, from, 70);
+  if (w.near <= 0) return;
+  const now = ctx.currentTime, loud = 0.02 + 0.22 * w.near * w.near;
+  const pan = ctx.createStereoPanner();
+  pan.pan.value = w.side;
+  pan.connect(master);
+  for (const at of long ? [0, 0.16, 0.32] : [0, 0.17]) {
+    for (const [f, k] of [[2350, 1], [3720, 0.5], [5900, 0.25]]) {
+      const o = ctx.createOscillator(), env = ctx.createGain();
+      o.type = "sine";
+      o.frequency.value = f;
+      env.gain.setValueAtTime(0, now + at);
+      env.gain.linearRampToValueAtTime(loud * k, now + at + 0.004);
+      env.gain.exponentialRampToValueAtTime(0.0001, now + at + 0.55);
+      o.connect(env).connect(pan);
+      o.start(now + at);
+      o.stop(now + at + 0.6);
+    }
   }
 }

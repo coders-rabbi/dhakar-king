@@ -369,15 +369,216 @@ def walker_arm():
     ball(0.043, (0, 0.065, -0.54), SKIN, 1)
 
 
+# ---------- রাস্তার গাছ: ছড়ানো ছাতার মতো ছায়াগাছ, লম্বা ডিম্বাকার গাছ, নারকেল গাছ ----------
+# পাতার গুচ্ছে UV আছে: গেমে leaf* material-এ কোডে আঁকা পাতার টেক্সচার (ফাঁক দিয়ে আলো দেখা যায়, textures.ts-এর leaves), palmLeaf-এ নারকেলের পাতার সারি (fronds)
+# ভেতরে গাঢ় নিরেট অংশ (leafCore), যাতে মাথা ফাঁপা না দেখায়
+# দূরের সরল মডেলে (_low) একই material থাকতে হবে (props.ts-এর LOD material ধরে মেলায়)
+import random
+
+BARK2 = ("bark", "4a3f35")
+LEAF_CORE = ("leafCore", "1f3a1a")
+LEAF_DARK = ("leafDark", "2f5a26")
+LEAF_MID = ("leaf", "41772f")
+LEAF_LIGHT = ("leafLight", "62953d")
+PALM_BARK = ("palmBark", "7a6a55")
+PALM_RING = ("palmRing", "5c4f40")
+PALM_LEAF = ("palmLeaf", "4e7d2c")
+COCONUT = ("coconut", "6b6a2a")
+
+
+def foliage(radius, at, material, rnd, squash=0.7, detail=2, rough=0.2):
+    """এবড়োখেবড়ো পাতার গুচ্ছ: icosphere (UV সহ)-এর বিন্দু এলোমেলো সরানো"""
+    bpy.ops.mesh.primitive_ico_sphere_add(subdivisions=detail, radius=radius, location=place(at))
+    o = bpy.context.object
+    o.scale = (1 + rnd.uniform(-0.12, 0.15), 1 + rnd.uniform(-0.12, 0.15), squash)
+    o.rotation_euler = (rnd.uniform(0, 6.28), rnd.uniform(0, 6.28), rnd.uniform(0, 6.28))  # সবার UV-র জোড়া এক দিকে না থাকে
+    for v in o.data.vertices:
+        v.co *= 1 + rnd.uniform(-rough, rough)
+    finish(material)
+
+
+def limb(start, end, r1, r2, sides=7):
+    cone(start, end, r1, r2, BARK2, sides)
+
+
+def canopy(rnd, rings, detail):
+    """rings = [(উচ্চতা, কেন্দ্র থেকে দূরত্ব, গুচ্ছের মাপ, চ্যাপ্টা, material, কয়টা)]"""
+    for h, ring_r, r, squash, m, n in rings:
+        for k in range(n):
+            a = k * math.tau / n + rnd.uniform(-0.35, 0.35) + h * 1.7
+            d = ring_r * rnd.uniform(0.85, 1.1)
+            foliage(r * rnd.uniform(0.85, 1.1), (math.cos(a) * d, math.sin(a) * d, h + rnd.uniform(-0.25, 0.25)), m, rnd, squash, detail)
+
+
+def shade_tree(detail, seed=3):
+    """ছায়াগাছ (রেইনট্রি/কড়ই ধাঁচ): মোটা কাণ্ড, ওপরে ছড়ানো ডাল, চওড়া চ্যাপ্টা ছাতার মতো মাথা (~৯ মি চওড়া, ~৮ মি উঁচু)"""
+    rnd = random.Random(seed)
+    sides = 9 if detail else 5
+    cone((0, 0, 0), (0.1, 0.05, 2.9), 0.34, 0.24, BARK2, sides)
+    blob((0.42, 0.42, 0.18), (0, 0, 0.1), BARK2, 1)  # গোড়ার ফোলা অংশ
+    n = 5 if detail else 3
+    for k in range(n):
+        a = k * math.tau / n + rnd.uniform(-0.3, 0.3)
+        mid = (0.1 + math.cos(a) * 1.3, 0.05 + math.sin(a) * 1.3, 4.0)
+        tip = (math.cos(a) * 2.9, math.sin(a) * 2.9, 5.4)
+        limb((0.1, 0.05, 2.7), mid, 0.2, 0.13, sides)
+        limb(mid, tip, 0.13, 0.06, sides)
+        if detail:
+            b = a + rnd.choice((-0.6, 0.6))
+            limb(mid, (mid[0] + math.cos(b) * 1.6, mid[1] + math.sin(b) * 1.6, 5.6), 0.08, 0.04, 5)
+    if detail:
+        foliage(2.6, (0, 0, 6.2), LEAF_CORE, rnd, 0.45, 2, 0.1)
+        for k in range(4):
+            a = k * math.tau / 4 + 0.5
+            foliage(1.4, (math.cos(a) * 2.4, math.sin(a) * 2.4, 5.9), LEAF_CORE, rnd, 0.55, 1, 0.1)
+        canopy(rnd, [(5.4, 3.5, 1.3, 0.6, LEAF_DARK, 9), (6.1, 2.6, 1.5, 0.62, LEAF_MID, 8),
+                     (6.9, 1.4, 1.5, 0.6, LEAF_MID, 5), (7.4, 0.4, 1.3, 0.6, LEAF_LIGHT, 3), (6.6, 3.2, 1.1, 0.6, LEAF_LIGHT, 5)], 2)
+    else:
+        foliage(3.3, (0, 0, 6.1), LEAF_CORE, rnd, 0.42, 1, 0.05)
+        canopy(rnd, [(5.6, 3.0, 1.8, 0.6, LEAF_DARK, 5), (6.6, 1.8, 1.9, 0.6, LEAF_MID, 4), (7.3, 0.3, 1.4, 0.6, LEAF_LIGHT, 1)], 1)
+
+
+def tall_tree(detail, seed=11):
+    """লম্বা গাছ (মেহগনি ধাঁচ): সোজা কাণ্ড, ওপরে উঁচু ডিম্বাকার মাথা (~৫ মি চওড়া, ~১০ মি উঁচু)"""
+    rnd = random.Random(seed)
+    sides = 8 if detail else 5
+    cone((0, 0, 0), (0.05, -0.05, 4.6), 0.26, 0.15, BARK2, sides)
+    blob((0.32, 0.32, 0.14), (0, 0, 0.08), BARK2, 1)
+    if detail:
+        for k in range(3):
+            a = k * math.tau / 3 + rnd.uniform(-0.3, 0.3)
+            limb((0.03, -0.03, 3.4 + k * 0.4), (math.cos(a) * 1.4, math.sin(a) * 1.4, 5.0 + k * 0.5), 0.09, 0.04, 5)
+        foliage(1.7, (0, 0, 6.6), LEAF_CORE, rnd, 1.35, 2, 0.1)
+        canopy(rnd, [(4.9, 1.8, 1.15, 0.8, LEAF_DARK, 7), (6.1, 1.7, 1.2, 0.85, LEAF_MID, 7), (7.3, 1.3, 1.1, 0.85, LEAF_MID, 6),
+                     (8.4, 0.8, 1.0, 0.9, LEAF_LIGHT, 4), (9.2, 0.1, 0.8, 0.9, LEAF_LIGHT, 1)], 2)
+    else:
+        foliage(2.0, (0, 0, 6.6), LEAF_CORE, rnd, 1.3, 1, 0.05)
+        canopy(rnd, [(5.2, 1.5, 1.5, 0.8, LEAF_DARK, 3), (6.8, 1.3, 1.5, 0.85, LEAF_MID, 3), (8.4, 0.5, 1.3, 0.9, LEAF_LIGHT, 2)], 1)
+
+
+def frond(top, angle, length, droop, width, segments):
+    """নারকেলের পাতা: মাঝের শিরা বাঁকা হয়ে নিচে ঝোলে, দুই পাশে পাতার সারি (V আকারে); UV: u = শিরা বরাবর, v = শিরা থেকে কিনারা"""
+    verts, faces, uvs = [], [], []
+    ca, sa = math.cos(angle), math.sin(angle)
+    for i in range(segments + 1):
+        s = i / segments
+        out = length * s
+        up = length * (0.45 * s - droop * s * s)
+        spine = (top[0] + ca * out, top[1] + sa * out, top[2] + up)
+        w = width * math.sin(math.pi * min(1, 0.12 + s * 1.0)) if s > 0 else 0.05
+        for side in (-1, 1):
+            verts.append(place((spine[0] - sa * w * side + ca * w * 0.35, spine[1] + ca * w * side + sa * w * 0.35, spine[2] - w * 0.3)))
+            uvs.append((s * 12, 1))
+        verts.append(place(spine))
+        uvs.append((s * 12, 0))
+    for i in range(segments):
+        a, b = i * 3, (i + 1) * 3
+        faces.append((a + 2, b + 2, b, a))
+        faces.append((a + 1, b + 1, b + 2, a + 2))
+    mesh = bpy.data.meshes.new("frond")
+    mesh.from_pydata(verts, [], faces)
+    layer = mesh.uv_layers.new(name="UVMap")
+    for poly in mesh.polygons:
+        for li in poly.loop_indices:
+            layer.data[li].uv = uvs[mesh.loops[li].vertex_index]
+    obj = bpy.data.objects.new("frond", mesh)
+    bpy.context.collection.objects.link(obj)
+    mesh.materials.append(mat(*PALM_LEAF))
+    bpy.context.view_layer.objects.active = obj
+    mod = obj.modifiers.new("solid", "SOLIDIFY")
+    mod.thickness = 0.02
+    mod.offset = 0
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+def palm(detail, seed=5):
+    """নারকেল গাছ: একটু বাঁকা সরু কাণ্ড, গায়ে গাঁটের দাগ, মাথায় ঝোলানো পাতা আর নারকেলের কাঁদি (~৯ মি উঁচু)"""
+    rnd = random.Random(seed)
+    h, steps = 8.6, (22 if detail else 4)
+    lean = 0.9
+    pts = [(lean * (i / steps) ** 2, 0.0, h * i / steps) for i in range(steps + 1)]
+    for i in range(steps):
+        r1, r2 = 0.2 - 0.06 * i / steps, 0.2 - 0.06 * (i + 1) / steps
+        cone(pts[i], pts[i + 1], r1 + 0.01, r2, PALM_RING if i % 2 else PALM_BARK, 8 if detail else 5)
+    top = pts[-1]
+    blob((0.24, 0.24, 0.3), (top[0], top[1], top[2] + 0.05), PALM_RING, 1)
+    n = 13 if detail else 7
+    for k in range(n):
+        a = k * math.tau / n + rnd.uniform(-0.15, 0.15)
+        frond((top[0], top[1], top[2] + 0.15), a, 3.5 + rnd.uniform(-0.4, 0.3), 1.05 + rnd.uniform(-0.25, 0.35), 0.75, 9 if detail else 4)
+    for k in range(5 if detail else 2):
+        a = k * 1.3
+        ball(0.14, (top[0] + math.cos(a) * 0.25, top[1] + math.sin(a) * 0.25, top[2] - 0.2), COCONUT, 1 if detail else 0)
+
+
 def tree():
-    rod((0, 0, 0), (0, 0, 2.4), 0.18, BARK, 10)
-    for at, r in (((0, 0, 3.3), 1.25), ((0.7, 0.2, 2.9), 0.8), ((-0.6, -0.3, 3.0), 0.85), ((0.1, 0.3, 4.2), 0.8)):
-        ball(r, at, LEAF, 3)
+    shade_tree(True)
 
 
 def tree_low():
-    rod((0, 0, 0), (0, 0, 2.4), 0.18, BARK, 4)
-    ball(1.5, (0, 0, 3.4), LEAF, 1)
+    shade_tree(False)
+
+
+def tree_tall():
+    tall_tree(True)
+
+
+def tree_tall_low():
+    tall_tree(False)
+
+
+def palm_tree():
+    palm(True)
+
+
+def palm_low():
+    palm(False)
+
+
+# ---------- ডিভাইডারের ঝোপ ----------
+# ২ মি লম্বা টুকরোর ওপর একটা: রাস্তা বরাবর (Blender +y) লম্বা, ~০.৮ মি চওড়া, ~০.৭ মি উঁচু; নিচ z = 0 (গেমে ডিভাইডারের মাথায় বসে)
+# পাতা গাছের মতোই leaf* material (কোডে আঁকা ফাঁকওয়ালা টেক্সচার); bush_flower-এ গোলাপি ফুল (বাগানবিলাস ধাঁচ)
+FLOWER = ("flowerPink", "d23a7e")
+
+
+def hedge(detail, flowers, seed):
+    rnd = random.Random(seed)
+    d = 2 if detail else 1
+    for y in (-0.6, 0.0, 0.6):
+        foliage(0.4, (0, y, 0.3), LEAF_CORE, rnd, 0.85, 1, 0.08)
+    if detail:
+        for k in range(10):
+            y = -0.75 + k * 1.5 / 9 + rnd.uniform(-0.08, 0.08)
+            side = 0.2 if k % 2 else -0.2
+            m = (LEAF_DARK, LEAF_MID, LEAF_MID, LEAF_LIGHT)[rnd.randrange(4)]
+            foliage(0.3 * rnd.uniform(0.85, 1.15), (side + rnd.uniform(-0.05, 0.05), y, 0.32 + rnd.uniform(-0.04, 0.1)), m, rnd, 0.95, d, 0.15)
+        for k in range(4):
+            foliage(0.26, (rnd.uniform(-0.1, 0.1), -0.6 + k * 0.4, 0.55), LEAF_LIGHT, rnd, 0.8, d, 0.15)
+    else:
+        foliage(0.48, (0, -0.45, 0.36), LEAF_DARK, rnd, 0.85, 1, 0.1)
+        foliage(0.48, (0, 0.45, 0.36), LEAF_MID, rnd, 0.85, 1, 0.1)
+        foliage(0.32, (0, 0, 0.52), LEAF_LIGHT, rnd, 0.8, 1, 0.1)
+    if flowers:
+        for k in range(22 if detail else 8):
+            a = rnd.uniform(0, math.tau)
+            y = rnd.uniform(-0.8, 0.8)
+            ball(0.07 if detail else 0.12, (math.cos(a) * 0.36, y, 0.42 + abs(math.sin(a)) * 0.25), FLOWER, 1 if detail else 0)
+
+
+def bush():
+    hedge(True, False, 21)
+
+
+def bush_low():
+    hedge(False, False, 21)
+
+
+def bush_flower():
+    hedge(True, True, 23)
+
+
+def bush_flower_low():
+    hedge(False, True, 23)
 
 
 def lamp():
@@ -625,6 +826,173 @@ def ambulance():
             rim_wheel(s * 0.88, fw, 0.36, 0.24, 6)
 
 
+def microbus():
+    """সাধারণ মাইক্রোবাস (ভাড়ার গাড়ি): উঁচু ছাদ, পাশে জানালার সারি, বাম পাশে স্লাইডিং দরজা (কোনো কোম্পানির নকশা নয়)"""
+    body = ("mbBody", "eeeeee")  # নাম বদলাবেন না: গেম এটা দিয়ে রং বদলায়
+    glass = ("glass", "1d2a36")
+    panel([(-2.4, 0.35, 1), (2.25, 0.35, 1), (2.4, 0.6, 1), (2.38, 1.0, 1), (2.15, 1.1, 1),
+           (1.5, 1.95, 1), (1.35, 2.15, 1), (-2.4, 2.15, 1)], 0.95, body)
+    box((1.75, 4.5, 0.1), (0, 0, 0.32), DARK)
+    panel([(2.098, 1.168, 1), (2.122, 1.186, 1), (1.556, 1.926, 1), (1.533, 1.908, 1)], 0.86, glass)  # সামনের কাচ
+    box((1.92, 0.7, 0.5), (0, 1.1, 1.6), glass)  # চালকের পাশের জানালা
+    box((1.92, 3.0, 0.5), (0, -0.85, 1.62), glass)  # পাশের জানালার সারি
+    box((1.7, 0.02, 0.5), (0, -2.41, 1.6), glass)  # পেছনের কাচ
+    for fw in (0.35, -0.75, -1.85):
+        box((1.94, 0.07, 0.52), (0, fw, 1.62), body)  # জানালার খুঁটি
+    box((1.94, 4.4, 0.03), (0, -0.15, 1.15), DARK)  # কোমরের রেখা
+    box((0.85, 0.04, 0.2), (0, 2.39, 0.82), DARK)  # গ্রিল
+    box((2.0, 0.14, 0.24), (0, 2.43, 0.48), DARK)  # বাম্পার
+    box((2.0, 0.14, 0.24), (0, -2.45, 0.48), DARK)
+    box((0.42, 0.02, 0.12), (0, 2.51, 0.48), ("plate", "f2f2f2"))
+    box((0.42, 0.02, 0.12), (0, -2.53, 0.62), ("plate", "f2f2f2"))
+    box((0.02, 0.02, 1.5), (0, -2.415, 1.2), DARK)
+    for s in (-1, 1):
+        blob((0.15, 0.05, 0.08), (s * 0.66, 2.4, 0.85), LIGHT, 2)
+        blob((0.05, 0.04, 0.04), (s * 0.87, 2.38, 0.85), ("indicator", "ff9800"), 1)
+        box((0.12, 0.04, 0.34), (s * 0.82, -2.42, 1.0), ("tail", "d50000"))
+        rod((s * 0.93, 1.7, 1.45), (s * 1.1, 1.75, 1.5), 0.015, DARK, 6)
+        blob((0.04, 0.03, 0.1), (s * 1.12, 1.77, 1.5), DARK, 2)
+        box((0.008, 0.015, 1.4), (s * 0.962, 0.7, 1.1), DARK)  # চালকের দরজার জোড়া
+        box((0.025, 0.12, 0.025), (s * 0.965, 0.55, 1.0), METAL)
+        for fw in (1.55, -1.6):
+            arch(s * 0.94, fw, 0.36)
+            rim_wheel(s * 0.86, fw, 0.35, 0.22, 6)
+    # বাম পাশের স্লাইডিং দরজা: জোড়া আর রেল (গেমে Blender-এর +x বাম দিক)
+    box((0.008, 0.015, 1.45), (0.962, 0.32, 1.1), DARK)
+    box((0.008, 0.015, 1.45), (0.962, -0.9, 1.1), DARK)
+    box((0.02, 1.4, 0.03), (0.965, -0.6, 1.4), METAL)
+    box((0.025, 0.12, 0.025), (0.965, 0.2, 1.0), METAL)
+    box((1.5, 2.6, 0.04), (0, -0.6, 2.17), ("roofRack", "3a3d42"))  # ছাদের মালের তাক
+    for s in (-1, 1):
+        box((0.04, 2.6, 0.05), (s * 0.75, -0.6, 2.22), METAL)
+
+
+def sheet(profile, x0, x1, material, thick=0.025):
+    """পাশ থেকে আঁকা বাঁকা রেখা (সামনে, উপরে) বরাবর x0 থেকে x1 পর্যন্ত বাঁকানো পাত (রিকশার হুডের ছাদ)"""
+    n = len(profile)
+    verts = [place((x, f, u)) for x in (x0, x1) for f, u in profile]
+    faces = [(i, i + 1, i + 1 + n, i + n) for i in range(n - 1)]
+    mesh = bpy.data.meshes.new("sheet")
+    mesh.from_pydata(verts, [], faces)
+    obj = bpy.data.objects.new("sheet", mesh)
+    bpy.context.collection.objects.link(obj)
+    mesh.materials.append(mat(*material))
+    bpy.context.view_layer.objects.active = obj
+    mod = obj.modifiers.new("solid", "SOLIDIFY")
+    mod.thickness = thick
+    mod.offset = 0
+    bpy.ops.object.modifier_apply(modifier=mod.name)
+
+
+def rickshaw():
+    """ঢাকার প্যাডেল রিকশা: রঙিন হুড, পেছনে নকশা করা টিনের পাত, লাল গদি, লুঙ্গি পরা চালক (কোনো আসল শিল্পীর নকশা নয়)"""
+    hood = ("rkHood", "1b1b1f")  # নাম বদলাবেন না: গেম এটা দিয়ে হুডের রং বদলায়
+    body = ("rkBody", "2f6fb3")
+    seat = ("rkSeat", "b3202a")
+    frame = ("rkFrame", "2b5d3a")
+    trims = [("rkRed", "d62828"), ("rkYellow", "f2c200"), ("rkGreen", "1f9e55"), ("rkPink", "e04f9b"), ("rkWhite", "f4f1e8")]
+    lungi = ("lungi", "3f5f8f")
+    vest = ("vest", "e9e4d6")
+    gamchha = ("gamchha", "c0392b")
+    rear, front, track, r = -0.75, 1.15, 0.56, 0.34
+
+    # চাকা: পেছনে দুই, সামনে এক; সাইকেলের সরু টায়ার, অনেক স্পোক
+    for s in (-1, 1):
+        rim_wheel(s * track, rear, r, 0.05, 10)
+        blob((0.03, 0.36, 0.08), (s * track, rear, r + 0.37), frame, 2)  # মাডগার্ড
+    rod((-track, rear, r), (track, rear, r), 0.025, METAL)  # পেছনের অ্যাক্সেল
+    rim_wheel(0.0, front, 0.33, 0.045, 10, side=1)
+    blob((0.03, 0.3, 0.06), (0, front, 0.7), frame, 2)
+
+    # যাত্রীর বাক্স: নিচে রং করা টিনের বাক্স, পাদানি, গদি, হেলান
+    box((0.98, 0.62, 0.36), (0, rear + 0.02, 0.6), body)
+    box((1.04, 0.66, 0.04), (0, rear + 0.02, 0.8), DARK)
+    box((0.92, 0.5, 0.04), (0, rear + 0.55, 0.42), DARK)  # পাদানি
+    for s in (-1, 1):
+        rod((s * 0.44, rear + 0.3, 0.6), (s * 0.44, rear + 0.75, 0.42), 0.02, METAL)
+    box((1.0, 0.56, 0.14), (0, rear + 0.02, 0.89), seat)
+    box((1.0, 0.1, 0.42), (0, rear - 0.25, 1.1), seat, tilt=-0.18)
+    for s in (-1, 1):  # দুই পাশের হাতল
+        rod((s * 0.52, rear + 0.28, 0.92), (s * 0.52, rear + 0.28, 1.08), 0.015, METAL, 6)
+        rod((s * 0.52, rear + 0.28, 1.08), (s * 0.52, rear - 0.22, 1.12), 0.015, METAL, 6)
+
+    # পেছনের টিনের পাত: রঙিন ডোরা আর ফুলের মতো গোল নকশা (পেছন থেকে দেখা যায়)
+    back = rear - 0.33
+    box((1.02, 0.02, 0.44), (0, back, 0.58), ("rkPlate", "1d3557"))
+    for k, t in enumerate(trims[:4]):
+        box((1.0, 0.012, 0.035), (0, back - 0.012, 0.42 + k * 0.1), t)
+    for k, x in enumerate((-0.3, 0, 0.3)):
+        blob((0.08, 0.012, 0.08), (x, back - 0.02, 0.6), trims[(k + 1) % 5], 2)
+        blob((0.035, 0.014, 0.035), (x, back - 0.03, 0.6), trims[4], 1)
+    for s in (-1, 1):
+        blob((0.035, 0.02, 0.035), (s * 0.45, back - 0.02, 0.47), ("tail", "d50000"), 1)  # প্রতিফলক
+
+    # হুড: পেছন থেকে ওপরে বেঁকে সামনে, দুই পাশ বন্ধ, সামনে খোলা
+    cf, cu, rf, ru = rear + 0.45, 1.0, 0.82, 0.92
+    arc = [(cf - rf * math.cos(a), cu + ru * math.sin(a)) for a in [i * (math.pi / 2) / 10 for i in range(11)]]
+    arc.append((cf + 0.2, cu + ru - 0.04))
+    sheet(arc, -0.56, 0.56, hood)
+    side = [(f, u, 1) for f, u in arc] + [(cf - 0.05, cu, 1)]
+    for s in (-1, 1):
+        panel(side, 0.012, hood, x=s * 0.56)
+        # পাশে রঙিন নকশা: বাঁকা ডোরা আর গোল চাকতি
+        inner = [(cf - rf * 0.72 * math.cos(a), cu + 0.05 + ru * 0.72 * math.sin(a)) for a in [i * (math.pi / 2) / 6 for i in range(7)]]
+        for (f0, u0), (f1, u1) in zip(inner, inner[1:]):
+            rod((s * 0.575, f0, u0), (s * 0.575, f1, u1), 0.022, trims[1], 6)
+        for k, a in enumerate((0.35, 0.8, 1.25)):
+            blob((0.012, 0.07, 0.07), (s * 0.575, cf - rf * 0.45 * math.cos(a), cu + 0.05 + ru * 0.45 * math.sin(a)), trims[(k * 2) % 5], 2)
+        # হুডের ভাঁজের লোহার শিক
+        for a in (0.0, 0.5, 1.0):
+            rod((s * 0.585, cf - 0.05, cu), (s * 0.585, cf - rf * math.cos(a), cu + ru * math.sin(a)), 0.012, METAL, 6)
+    for (f0, u0), (f1, u1) in zip(arc, arc[1:]):  # কিনারার রঙিন পাড়
+        for s in (-1, 1):
+            rod((s * 0.57, f0, u0), (s * 0.57, f1, u1), 0.02, trims[0], 6)
+    rod((-0.57, arc[-1][0], arc[-1][1]), (0.57, arc[-1][0], arc[-1][1]), 0.03, trims[0], 8)  # সামনের পাড়
+    for k in range(7):  # সামনে ঝুলন্ত ঝালর
+        x = -0.48 + k * 0.16
+        rod((x, arc[-1][0], arc[-1][1] - 0.02), (x, arc[-1][0] + 0.01, arc[-1][1] - 0.16), 0.014, trims[k % 5], 5)
+
+    # চালকের দিকের কাঠামো: নিচের নল, সিটের খুঁটি, সামনের কাঁটা, হ্যান্ডেল
+    rod((0, rear + 0.3, 0.45), (0, 0.95, 0.72), 0.035, frame)
+    rod((-0.3, rear + 0.3, 0.45), (0, 0.2, 0.55), 0.025, frame)
+    rod((0.3, rear + 0.3, 0.45), (0, 0.2, 0.55), 0.025, frame)
+    rod((0, 0.42, 0.45), (0, 0.5, 0.98), 0.03, frame)  # সিটের খুঁটি
+    blob((0.11, 0.16, 0.05), (0, 0.5, 1.02), DARK, 2)  # সিট
+    rod((0, 1.0, 0.72), (0, 0.98, 1.08), 0.03, frame)  # হেড টিউব
+    for s in (-1, 1):
+        rod((s * 0.04, 1.0, 0.75), (s * 0.04, front, 0.33), 0.016, METAL, 6)  # কাঁটা
+    rod((-0.3, 0.9, 1.12), (0.3, 0.9, 1.12), 0.016, METAL)
+    rod((0, 0.98, 1.08), (0, 0.9, 1.12), 0.018, METAL)
+    for s in (-1, 1):
+        rod((s * 0.24, 0.9, 1.12), (s * 0.32, 0.9, 1.12), 0.024, DARK, 8)  # হাতল
+    ball(0.035, (0.22, 0.92, 1.14), ("bell", "c9ccd1"), 1)  # ঘণ্টি
+    # প্যাডেল আর চেইন
+    rod((-0.1, 0.45, 0.35), (0.1, 0.45, 0.35), 0.02, METAL)
+    disc(0.45, 0.08, 0.1)
+    rod((0.08, 0.45, 0.35), (0.08, rear, r), 0.008, DARK, 4)
+    for s, (f, u) in ((-1, (0.6, 0.27)), (1, (0.3, 0.43))):
+        rod((s * 0.1, 0.45, 0.35), (s * 0.13, f, u), 0.014, METAL, 6)
+        box((0.09, 0.1, 0.02), (s * 0.15, f, u), DARK)
+
+    # চালক: স্যান্ডো গেঞ্জি, লুঙ্গি, মাথায় গামছা, সামনে ঝুঁকে প্যাডেল মারা
+    hip, shoulder = (0.5, 1.08), (0.68, 1.6)
+    for s, foot in ((-1, (0.6, 0.3)), (1, (0.3, 0.46))):
+        knee = (foot[0] + 0.28, foot[1] + 0.42)
+        cone((s * 0.1, *hip), (s * 0.13, *knee), 0.11, 0.08, lungi)
+        cone((s * 0.13, *knee), (s * 0.15, *foot), 0.055, 0.04, SKIN)
+        box((0.08, 0.2, 0.03), (s * 0.15, foot[0] + 0.03, foot[1] - 0.02), DARK)
+    blob((0.2, 0.17, 0.12), (0, hip[0] + 0.02, hip[1] + 0.02), lungi, 2)
+    cone((0, *hip), (0, *shoulder), 0.17, 0.2, vest)
+    for s in (-1, 1):
+        elbow = (0.8, 1.32)
+        cone((s * 0.19, *shoulder), (s * 0.24, *elbow), 0.05, 0.042, SKIN)
+        cone((s * 0.24, *elbow), (s * 0.28, 0.9, 1.13), 0.042, 0.035, SKIN)
+    rod((0, shoulder[0] + 0.02, shoulder[1]), (0, shoulder[0] + 0.05, shoulder[1] + 0.1), 0.05, SKIN)
+    blob((0.1, 0.11, 0.12), (0, shoulder[0] + 0.07, shoulder[1] + 0.2), SKIN, 2)
+    blob((0.115, 0.12, 0.06), (0, shoulder[0] + 0.06, shoulder[1] + 0.29), gamchha, 2)  # মাথার গামছা
+    rod((-0.11, shoulder[0] + 0.07, shoulder[1] + 0.25), (0.11, shoulder[0] + 0.07, shoulder[1] + 0.25), 0.035, gamchha, 8)
+
+
 # ---------- মেট্রো রেল (লাইন ৬ ধাঁচের): সাদা শরীর, জানালার ওপরে সবুজ দাগ, দরজায় লাল দাগ, চালকের মাথা সবুজ-কালো কাচ, নিচে লাল ----------
 # এক বগি ২০ মি; মাটি = রেলের ওপরের তল; সামনে = +forward (চালকের বগির নাক)
 M_WHITE = ("metroWhite", "f2f2ef")
@@ -702,6 +1070,6 @@ def export(build):
 os.makedirs(OUT, exist_ok=True)
 only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for model in (bike, rider, rider_stop, rider_hands, pillion, person, walker_body, walker_body2, walker_thigh, walker_shin, walker_arm,
-              tree, tree_low, lamp, lamp_low, car, cng, bus, ambulance, metro_car, metro_cab):
+              tree, tree_low, tree_tall, tree_tall_low, palm_tree, palm_low, bush, bush_low, bush_flower, bush_flower_low, lamp, lamp_low, car, cng, bus, ambulance, microbus, rickshaw, metro_car, metro_cab):
     if not only or model.__name__ in only:
         export(model)

@@ -7,10 +7,11 @@ import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import { mat, scene } from "./scene";
+import { glossy, scene } from "./scene";
 import { loading } from "./loading";
+import { fronds, leaves } from "./textures";
 
-const NAMES = ["bike", "rider", "rider_stop", "rider_hands", "pillion", "person", "walker_body", "walker_body2", "walker_thigh", "walker_shin", "walker_arm", "tree", "tree_low", "lamp", "lamp_low", "car", "cng", "bus", "ambulance", "metro_car", "metro_cab"] as const;
+const NAMES = ["bike", "rider", "rider_stop", "rider_hands", "pillion", "person", "walker_body", "walker_body2", "walker_thigh", "walker_shin", "walker_arm", "tree", "tree_low", "tree_tall", "tree_tall_low", "palm_tree", "palm_low", "bush", "bush_low", "bush_flower", "bush_flower_low", "lamp", "lamp_low", "car", "cng", "bus", "ambulance", "microbus", "rickshaw", "metro_car", "metro_cab"] as const;
 export type ModelName = (typeof NAMES)[number];
 
 // Blender-এর material নাম ধরে রাখা হয়, যাতে পরে রং বদলানো যায়
@@ -20,6 +21,23 @@ function partMat(name: string, color: Color3) {
     const m = new StandardMaterial(name, scene);
     m.diffuseColor = color;
     m.specularColor = new Color3(0.05, 0.05, 0.05);
+    // রং করা গা আর কাচ চকচকে
+    if (/body|paint|metroWhite|metroGreen|metroRed/i.test(name)) {
+      m.specularColor = new Color3(0.45, 0.45, 0.45);
+      m.specularPower = 48;
+    } else if (/glass|visor|window/i.test(name)) {
+      m.specularColor = new Color3(0.8, 0.8, 0.8);
+      m.specularPower = 96;
+    } else if (/^(leaf|leafDark|leafLight|palmLeaf)$/.test(name)) {
+      // গাছের পাতা: স্বচ্ছ টেক্সচারে পাতার ফাঁক দিয়ে আলো দেখা যায় (alpha test), দুই দিক থেকেই দেখা যায়
+      m.diffuseTexture = name === "palmLeaf" ? fronds() : leaves();
+      m.useAlphaFromDiffuseTexture = true; // transparencyMode দিলে alpha test হয় সব হিসাবের পরে, তাই টেক্সচারের alpha লাগে (মোড ALPHATEST, তাই মেশানো নয়)
+      m.transparencyMode = StandardMaterial.MATERIAL_ALPHATEST;
+      m.alphaCutOff = 0.45;
+      m.backFaceCulling = false;
+      m.twoSidedLighting = true;
+      m.diffuseColor = color.scale(1.4);
+    }
     partMats[name] = m;
   }
   return partMats[name];
@@ -50,7 +68,7 @@ export function model(name: ModelName, parent?: TransformNode, recolor: Record<s
   for (const node of copy.rootNodes) node.parent = root;
   for (const mesh of root.getChildMeshes()) {
     const hex = mesh.material && recolor[mesh.material.name];
-    if (hex) mesh.material = mat(hex);
+    if (hex) mesh.material = glossy(hex);
   }
   if (parent) root.parent = parent;
   return root;

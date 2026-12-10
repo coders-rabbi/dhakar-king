@@ -1,8 +1,9 @@
-// সেটিংস (⚙): রাইড শেয়ার চালু/বন্ধ, শব্দ চালু/বন্ধ, জোর, ক্যামেরা ভিউ। ব্রাউজারে মনে রাখে (localStorage)
+// সেটিংস (⚙): রাইড শেয়ার চালু/বন্ধ, শব্দ চালু/বন্ধ, জোর, ছায়া চালু/বন্ধ, ক্যামেরা ভিউ। ব্রাউজারে মনে রাখে (localStorage)
 // কী: R = রাইড শেয়ার চালু/বন্ধ, M = শব্দ চালু/বন্ধ, C = ভিউ বদল
 import { $ } from "./dom";
 import { say } from "./hud";
 import { setSound, setVolume } from "./sound";
+import { setShadows } from "./lighting";
 
 export type View = "chase" | "rider"; // পেছন থেকে / চালকের চোখে
 const VIEW_NAMES: Record<View, string> = { chase: "পেছন থেকে", rider: "চালকের চোখে" };
@@ -21,17 +22,20 @@ const state = {
   sound: saved.sound !== false,
   volume: typeof saved.volume === "number" ? saved.volume : 0.8,
   view: (saved.view === "rider" ? "rider" : "chase") as View,
+  shadows: saved.shadows !== false, // দুর্বল কম্পিউটারে বন্ধ রাখলে গেম দ্রুত চলে
 };
 
 export const view = () => state.view;
 export const ridesOn = () => state.rides;
 
-const ridesBox = $("setRides") as HTMLInputElement;
+const ridesBox = $("setRides") as HTMLInputElement, shadowBox = $("setShadows") as HTMLInputElement;
 const panel = $("settings"), soundBox = $("setSound") as HTMLInputElement, volumeBar = $("setVolume") as HTMLInputElement;
 
 function apply() {
   setSound(state.sound);
   setVolume(state.volume);
+  setShadows(state.shadows);
+  shadowBox.checked = state.shadows;
   ridesBox.checked = state.rides;
   soundBox.checked = state.sound;
   volumeBar.value = String(Math.round(state.volume * 100));
@@ -69,6 +73,11 @@ $("settingsBtn").onclick = () => open(panel.hidden !== false);
 $("setClose").onclick = () => open(false);
 ridesBox.onchange = toggleRides;
 soundBox.onchange = toggleSound;
+shadowBox.onchange = () => {
+  state.shadows = shadowBox.checked;
+  apply();
+  say(state.shadows ? "ছায়া চালু" : "ছায়া বন্ধ: গেম একটু দ্রুত চলবে");
+};
 volumeBar.oninput = () => {
   state.volume = Number(volumeBar.value) / 100;
   apply();

@@ -2,6 +2,7 @@
 // [{ "x": 0, "z": 0, "pattern": "SSPS", "signs": ["...", null] }]: x, z সারির মাঝ (রাস্তার যে পাশে, সেই পাশে বসে),
 // pattern-এর প্রতিটা অক্ষর ৩ মি: S = দোকান, C = টিকেট কাউন্টার (খোলা, কাচ), O = অফিস (চুনকাম, দরজা, জানালা), P = দেয়াল, - = খালি জায়গা
 // walls[i] = "ads/ফাইল.jpg" দিলে সেই ঘরের খোলা পাশের দেয়াল (পাশে অন্য ঘর না থাকলে) জুড়ে ছবি (৪ মি × ৩.৪ মি; ব্যবহারকারীর দেওয়া ছবি)
+// banners[i] = "ads/ফাইল.jpg" দিলে সেই ঘরের লেখার সাইনবোর্ডের বদলে ছবির ব্যানার (ঘরের পুরো চওড়া, উচ্চতা ছবির অনুপাতে; ব্যবহারকারীর দেওয়া ছবি)
 // signs[i] = pattern-এর i নম্বর ঘরের নাম (null বা না দিলে সাধারণ নাম; ব্যবহারকারী না দিলে আসল দোকান/ব্র্যান্ডের নাম নয়, কোনো প্রতীক/লোগো নয়)
 import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTexture";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
@@ -16,7 +17,7 @@ import { nearestRoad, roadsIn } from "./map";
 import { staticMesh } from "./physics";
 import { mat, scene } from "./scene";
 
-type Row = P & { pattern: string; signs?: (string | null)[]; walls?: (string | null)[] };
+type Row = P & { pattern: string; signs?: (string | null)[]; walls?: (string | null)[]; banners?: (string | null)[] };
 
 const UNIT = 3, DEPTH = 4, HEIGHT = 3.4; // m: এক দোকানের চওড়া, গভীরতা, উচ্চতা
 const FAR = 160;
@@ -128,6 +129,30 @@ function place(r: Placed, mesh: Mesh, at: P, along: number, across: number, y: n
   return mesh;
 }
 
+// লেখার বোর্ডের বদলে ছবির ব্যানার: নিচ bottom মিটারে, উচ্চতা ছবি লোড হলে অনুপাত থেকে
+function banner(r: Placed, at: P, image: string, bottom: number, meshes: Mesh[], mats: StandardMaterial[]) {
+  const m = new StandardMaterial("shopBanner", scene);
+  const tex = new Texture(`${import.meta.env.BASE_URL}${image}`, scene);
+  m.emissiveTexture = tex;
+  m.disableLighting = true;
+  mats.push(m);
+  const width = UNIT - 0.1;
+  const plane = place(r, CreatePlane("shopBanner", { width, height: 1 }, scene), at, 0, -0.27, bottom + 0.5);
+  plane.material = m;
+  const fit = () => {
+    const { width: w, height: h } = tex.getSize();
+    if (!w) return;
+    const height = (width * h) / w;
+    plane.unfreezeWorldMatrix();
+    plane.scaling.y = height;
+    plane.position.y = bottom + height / 2;
+    plane.freezeWorldMatrix();
+  };
+  if (tex.isReady()) fit();
+  else tex.onLoadObservable.addOnce(fit);
+  meshes.push(plane);
+}
+
 function buildRow(r: Placed, rowIndex: number) {
   const meshes: Mesh[] = [];
   const signMats: StandardMaterial[] = [];
@@ -194,6 +219,11 @@ function buildRow(r: Placed, rowIndex: number) {
         const bar = place(r, CreateBox("grille", { width: 0.04, height: 0.9, depth: 0.04 }, scene), u.at, 0.8 + k * 0.28, -0.05, 1.55);
         bar.material = mat("#d8d8d8");
         meshes.push(bar);
+      }
+      const image = r.banners?.[u.i];
+      if (image) {
+        banner(r, u.at, image, 2.45, meshes, signMats);
+        continue;
       }
       const m = textMat(given ?? "অফিস", "#f7f7f2", "#1b3a6b", 512, 128);
       signMats.push(m);

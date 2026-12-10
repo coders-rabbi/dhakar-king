@@ -3,6 +3,7 @@
 import type { P } from "./config";
 import { TILE, buildingTiles, tileKeys, type Building } from "./map";
 import { buildBuildings, buildRoads } from "./city";
+import { buildSidewalks } from "./sidewalks";
 import { buildSignals } from "./signals";
 import { buildCrossings } from "./pedestrians";
 import { buildNames } from "./names";
@@ -14,6 +15,7 @@ import { buildMetro } from "./metro";
 import { buildMedian } from "./median";
 import { buildProps } from "./props";
 import { buildRoadWalls } from "./roadwalls";
+import { buildStreetDetails } from "./streetDetails";
 
 const LOAD = 340; // m: কুয়াশা 330 m-এ শেষ
 const DROP = 420; // সীমানায় বারবার লোড-আনলোড এড়াতে একটু বেশি
@@ -57,6 +59,7 @@ async function load([i, j]: [number, number], smooth = false) {
   const x0 = i * TILE, z0 = j * TILE;
   const steps = [
     () => buildRoads(x0, z0, TILE),
+    () => buildSidewalks(x0, z0, TILE),
     () => buildSignals(x0, z0, TILE),
     () => buildCrossings(x0, z0, TILE),
     () => buildZebras(x0, z0, TILE),
@@ -67,6 +70,7 @@ async function load([i, j]: [number, number], smooth = false) {
     () => buildCompounds(x0, z0, TILE),
     () => buildShops(x0, z0, TILE),
     () => buildRoadWalls(x0, z0, TILE, around),
+    () => buildStreetDetails(x0, z0, TILE, around),
     () => buildMedian(x0, z0, TILE),
     () => buildMetro(x0, z0, TILE),
   ];
