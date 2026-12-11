@@ -1,5 +1,5 @@
 // খেলার সব শব্দ: সাইরেন (পুলিশ public/sounds/police-siren.mp3, অ্যাম্বুলেন্স ambulance-siren.mp3),
-// বাইকের ইঞ্জিন ও গাড়ির হর্ন (এ দুটো Web Audio দিয়ে বানানো, ফাইল লাগে না)
+// মেট্রো ট্রেন (ব্যবহারকারীর দেওয়া রেকর্ডিং metro-train.mp3); বাইকের ইঞ্জিন, গাড়ির হর্ন ও ধাক্কা Web Audio দিয়ে বানানো, ফাইল লাগে না
 // কাছে এলে জোরে, দূরে গেলে আস্তে; বাইকের ডানে না বামে, সেই অনুযায়ী ডান-বাম স্পিকারে
 // ব্রাউজার প্রথম কী-চাপ বা ক্লিকের পরেই শব্দ চালাতে দেয়। চালু/বন্ধ ও জোর settings.ts থেকে
 import type { P } from "./config";
@@ -121,8 +121,9 @@ function play(name: Name, ears: Ears, from: P | null) {
   v.pan.pan.setTargetAtTime(side, ctx.currentTime, 0.15);
 }
 
-// police = ধাওয়া করা পুলিশ (না থাকলে null); ambulances = আশপাশের অ্যাম্বুলেন্স
-export function updateSounds(ears: Ears, police: P | null, ambulances: P[]) {
+// police = ধাওয়া করা পুলিশ (না থাকলে null); ambulances = আশপাশের অ্যাম্বুলেন্স; train = কাছের মেট্রো ট্রেন
+export function updateSounds(ears: Ears, police: P | null, ambulances: P[], train: TrainSound | null = null) {
+  playMetro(ears, train);
   play("police", ears, police);
   const nearest = ambulances.reduce<P | null>(
     (best, p) => (!best || Math.hypot(p.x - ears.x, p.z - ears.z) < Math.hypot(best.x - ears.x, best.z - ears.z) ? p : best), null);
@@ -270,4 +271,71 @@ function bell(from: P, ears: Ears, long: boolean) {
       o.stop(now + at + 0.6);
     }
   }
+}
+
+// ---------- মেট্রো ট্রেন ----------
+// রেকর্ডিংটা (৮ সে.) একটা ট্রেন পাশ দিয়ে যাওয়ার; মাঝের জোরালো অংশ সমান জোরে লুপ করা হয়, কম-বেশি হয় দূরত্ব দিয়ে।
+// ট্রেন আস্তে চললে সুর নামে ও জোর কমে, স্টেশনে দাঁড়ালে হালকা গুঞ্জন থাকে
+const METRO_RANGE = 220; // m: এর বাইরে শোনা যায় না
+let metroVoice: { out: GainNode; pan: StereoPannerNode; air: BiquadFilterNode; source: AudioBufferSourceNode } | undefined;
+async function prepareMetro() {
+  const res = await fetch(`${import.meta.env.BASE_URL}sounds/metro-train.mp3`);
+  const { buffer, level } = loopBuffer(await ctx.decodeAudioData(await res.arrayBuffer()), 1, 6.2, true, 0.9);
+  const source = ctx.createBufferSource(), trim = ctx.createGain(), air = ctx.createBiquadFilter(), out = ctx.createGain(), pan = ctx.createStereoPanner();
+  source.buffer = buffer;
+  source.loop = true;
+  trim.gain.value = level;
+  air.type = "lowpass"; // দূরের শব্দ চাপা
+  out.gain.value = 0;
+  source.connect(trim).connect(air).connect(out).connect(pan).connect(master);
+  source.start();
+  metroVoice = { out, pan, air, source };
+}
+prepareMetro().catch(e => console.warn("মেট্রোর শব্দ লোড হয়নি:", e));
+
+// শেষবার ঠিক করা জোর (পরীক্ষার জন্য দেখা যায়)
+export const metroLevel = { volume: 0, side: 0, ready: false };
+// কাছের ট্রেনের সবচেয়ে কাছের বিন্দু ও তার গতি (m/s)
+export type TrainSound = P & { speed: number };
+
+function playMetro(ears: Ears, train: TrainSound | null) {
+  metroLevel.ready = !!metroVoice;
+  if (!metroVoice) return;
+  const w = train ? where(ears, train, METRO_RANGE) : null;
+  const near = w?.near ?? 0, now = ctx.currentTime, run = Math.min(1, (train?.speed ?? 0) / 14);
+  metroLevel.volume = 1.3 * near * near * (0.2 + 0.8 * run);
+  metroLevel.side = w?.side ?? 0;
+  metroVoice.out.gain.setTargetAtTime(metroLevel.volume, now, 0.25);
+  metroVoice.pan.pan.setTargetAtTime(metroLevel.side, now, 0.2);
+  metroVoice.air.frequency.setTargetAtTime(500 + 12000 * near * near, now, 0.2);
+  metroVoice.source.playbackRate.setTargetAtTime(0.65 + 0.35 * run, now, 0.4);
+}
+
+// ---------- পথচারীর সাথে ধাক্কা ----------
+// নিচু "ধপ" শব্দ; speed = বাইকের গতি m/s
+const noise = (() => {
+  const buf = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate), data = buf.getChannelData(0);
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+  return buf;
+})();
+export function thud(speed: number) {
+  if (ctx.state !== "running") return;
+  const now = ctx.currentTime, loud = Math.min(0.7, 0.25 + speed * 0.025);
+  const o = ctx.createOscillator(), low = ctx.createGain();
+  o.frequency.setValueAtTime(150, now);
+  o.frequency.exponentialRampToValueAtTime(45, now + 0.18);
+  low.gain.setValueAtTime(loud, now);
+  low.gain.exponentialRampToValueAtTime(0.001, now + 0.25);
+  o.connect(low).connect(master);
+  o.start(now);
+  o.stop(now + 0.27);
+  const hit = ctx.createBufferSource(), soft = ctx.createBiquadFilter(), slap = ctx.createGain();
+  hit.buffer = noise;
+  soft.type = "lowpass";
+  soft.frequency.value = 900;
+  slap.gain.setValueAtTime(loud * 0.8, now);
+  slap.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+  hit.connect(soft).connect(slap).connect(master);
+  hit.start(now, Math.random());
+  hit.stop(now + 0.14);
 }

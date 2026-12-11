@@ -3,7 +3,7 @@
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { P } from "./config";
 import { onRoad, roadsIn, type Road } from "./map";
-import { SEEN, makePerson, movePerson, putPerson, showPerson, type Person } from "./people";
+import { SEEN, knockPerson, makePerson, movePerson, putPerson, showPerson, stepFall, type Person } from "./people";
 import { me } from "./player";
 import { nodeAt, nodes } from "./roadGraph";
 import { box } from "./scene";
@@ -79,6 +79,10 @@ function updateWalkers(dt: number) {
       if (!w.on) continue;
     }
     showPerson(w.person, gap(here, me) < SEEN);
+    if (w.person.fall) {
+      if (stepFall(w.person, dt)) w.rest = 1.5; // উঠে একটু দাঁড়িয়ে তারপর হাঁটা
+      continue;
+    }
     // মাঝে মাঝে একটু দাঁড়ানো (দোকান দেখা, অপেক্ষা), বাইক আসলেও
     if (w.rest <= 0 && rnd() < dt * 0.015) {
       w.rest = 2 + rnd() * 5;
@@ -160,6 +164,14 @@ function updateCrossers(dt: number) {
     const c = p.crossing;
     if (!c) continue;
     showPerson(p.person, gap(c.mid, me) < SEEN);
+    if (p.person.fall) {
+      if (stepFall(p.person, dt)) { // উঠে কাছের কিনারায় ফিরে পরের পালার অপেক্ষা
+        if (p.walking && p.u > 0.5) p.end *= -1;
+        p.walking = false;
+        p.ready = false;
+      }
+      continue;
+    }
     const red = c.red();
     if (red < 0) p.ready = true; // গাড়ির সবুজ/হলুদে অপেক্ষা, পরের লালে পার হবে
     if (!p.walking && p.ready && red >= p.delay && red < 3) {
@@ -185,9 +197,35 @@ function updateCrossers(dt: number) {
   }
 }
 
-// রাস্তার ওপরে থাকা পথচারী: গাড়ি এদের সামনে থামে
+// রাস্তার ওপরে থাকা পথচারী (পড়ে থাকা মানুষও): গাড়ি এদের সামনে থামে
 export function peopleOnRoad(): P[] {
-  return crossers.filter(p => p.walking && p.u > 0.08 && p.u < 0.92).map(p => p.person.root.position);
+  return [
+    ...crossers.filter(p => p.person.fall || (p.walking && p.u > 0.08 && p.u < 0.92)),
+    ...walkers.filter(w => w.person.fall),
+  ].map(p => p.person.root.position);
+}
+
+// বাইক এই ফ্রেমে from থেকে বর্তমান জায়গায় এসেছে; পথে পড়া মানুষ উল্টে বা উড়ে যায়। ফেরত: কতজন
+const HIT = 0.7, NOSE = 0.9; // m: বাইকের পাশ ও মানুষের শরীর; বাইকের মাঝ থেকে মাথা
+export function hitPedestrians(from: P) {
+  const speed = Math.abs(me.v);
+  if (speed < 1.5) return 0; // খুব আস্তে লাগলে পড়ে না
+  const s = Math.sign(me.v), dir = { x: Math.sin(me.a) * s, z: Math.cos(me.a) * s };
+  const a = { x: from.x - dir.x * NOSE, z: from.z - dir.z * NOSE };
+  const ex = me.x + dir.x * NOSE - a.x, ez = me.z + dir.z * NOSE - a.z, len2 = ex * ex + ez * ez;
+  let hits = 0;
+  const check = (person: Person) => {
+    if (person.fall || !person.root.isEnabled()) return;
+    const p = person.root.position;
+    const t = Math.max(0, Math.min(1, ((p.x - a.x) * ex + (p.z - a.z) * ez) / len2));
+    if (Math.hypot(p.x - a.x - ex * t, p.z - a.z - ez * t) > HIT) return;
+    const side = (p.x - me.x) * dir.z - (p.z - me.z) * dir.x;
+    knockPerson(person, dir, speed, side < 0 ? -1 : 1);
+    hits++;
+  };
+  for (const w of walkers) if (w.on) check(w.person);
+  for (const c of crossers) if (c.crossing) check(c.person);
+  return hits;
 }
 
 // এক টাইলের সিগন্যালের জেব্রা ক্রসিং (গোলচত্বরের চারটা landmarks.ts আঁকে), এক mesh-এ জোড়া; ফেরত ফাংশন মুছে দেয়

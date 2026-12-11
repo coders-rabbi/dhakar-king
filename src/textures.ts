@@ -545,3 +545,53 @@ export function fronds() {
   frondTex = finish(tex);
   return frondTex;
 }
+
+// ---------- মেট্রো ভায়াডাক্ট ও স্টেশন (metro.ts) ----------
+// ছোট টেক্সচার; কত মিটার জুড়ে একবার বসে সেটা (wide, tall), UV মিটারে (solid.ts)
+function metroTex(name: string, w: number, h: number, wide: number, tall: number, draw: (c: Ctx, rnd: () => number) => void) {
+  const tex = new DynamicTexture(name, { width: w, height: h }, scene, true);
+  const c = tex.getContext() as Ctx;
+  draw(c, random(w + h + name.length));
+  tex.update();
+  tex.uScale = 1 / wide;
+  tex.vScale = 1 / tall;
+  return finish(tex);
+}
+// ঢালাইয়ের ভায়াডাক্ট: প্রতি ৩ মি-তে প্যানেলের জোড়া, বৃষ্টির হালকা দাগ
+export const metroPanel = () => metroTex("metroPanel", 256, 256, 3, 2.4, (c, rnd) => {
+  c.fillStyle = "#e9e6df";
+  c.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 34; i++) {
+    c.fillStyle = `rgba(90, 84, 72, ${0.03 + rnd() * 0.07})`;
+    c.fillRect(rnd() * 256, rnd() * 256, 1 + rnd() * 5, 30 + rnd() * 150);
+  }
+  grain(c, 256, rnd, 9, 0.01);
+  c.fillStyle = "rgba(60, 56, 48, 0.55)";
+  c.fillRect(0, 0, 3, 256);
+});
+// রেলের নিচের ঢালাই ও স্লিপার: ০.৬৫ মি পরপর
+export const trackBed = () => metroTex("metroTrack", 64, 64, 0.65, 2.2, (c, rnd) => {
+  c.fillStyle = "#8b867c";
+  c.fillRect(0, 0, 64, 64);
+  grain(c, 64, rnd, 20, 0.03);
+  c.fillStyle = "#55514b";
+  c.fillRect(0, 0, 26, 64);
+});
+// স্টেশনের লাল-খয়েরি ইট: ১ টেক্সচার = ২ মি × ০.৬ মি
+export const stationBrick = () => metroTex("stationBrick", 256, 128, 2, 0.6, c => {
+  c.fillStyle = "#c9b9a6";
+  c.fillRect(0, 0, 256, 128);
+  for (let row = 0; row < 8; row++) for (let col = -1; col < 5; col++) {
+    const shade = 150 + ((row * 7 + col * 13 + 20) % 5) * 8;
+    c.fillStyle = `rgb(${shade + 8}, ${Math.round(shade * 0.5)}, ${Math.round(shade * 0.33)})`;
+    c.fillRect(col * 64 + (row % 2) * 32 + 1, row * 16 + 1, 62, 14);
+  }
+});
+// সবুজ ঢেউটিন: লাইন বরাবর ০.৪ মি পরপর ঢেউ
+export const roofSheet = () => metroTex("metroRoofSheet", 64, 4, 0.4, 1, c => {
+  for (let x = 0; x < 64; x++) {
+    const k = 0.82 + 0.18 * Math.cos((x / 64) * Math.PI * 2);
+    c.fillStyle = `rgb(${Math.round(46 * k)}, ${Math.round(158 * k)}, ${Math.round(104 * k)})`;
+    c.fillRect(x, 0, 1, 4);
+  }
+});

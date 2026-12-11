@@ -11,7 +11,7 @@ import "@babylonjs/core/Meshes/instancedMesh";
 import { SEEN, makePerson, movePerson, showPerson, type Person } from "./people";
 import type { P } from "./config";
 import { roadsIn } from "./map";
-import { nearPillar, pillars } from "./metro";
+import { nearPillar, nearStation, pillars } from "./metro";
 import { staticBox, staticMesh } from "./physics";
 
 export { nearPillar };
@@ -47,7 +47,7 @@ export function nearLandmark(p: P) {
     const t = Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.z - a.z) * dz) / (dx * dx + dz * dz || 1)));
     return Math.hypot(p.x - a.x - dx * t, p.z - a.z - dz * t) < 4;
   };
-  return dist(p, CENTER) < ISLAND + 3 || nearPillar(p, 3) || inner.some((a, i) => near(a, stairEnds[i]));
+  return dist(p, CENTER) < ISLAND + 3 || nearPillar(p, 3) || nearStation(p) || inner.some((a, i) => near(a, stairEnds[i]));
 }
 
 // a থেকে b বরাবর একটা লম্বা বাক্স; side = মাঝরেখা থেকে পাশে সরানো

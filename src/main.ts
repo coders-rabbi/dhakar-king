@@ -7,13 +7,13 @@ import { buildBillboards } from "./billboards";
 import { loadTiles, updateTiles } from "./tiles";
 import { copySpotOnKey } from "./details";
 import { buildTraffic, updateTraffic, vehicles } from "./traffic";
-import { buildPedestrians, updatePedestrians } from "./pedestrians";
+import { buildPedestrians, hitPedestrians, updatePedestrians } from "./pedestrians";
 import { ranRedLight, updateSignals } from "./signals";
 import { updateZebras } from "./zebras";
-import { bikeLean, createBikeBody, drive, gasPressed, me, placeBike } from "./player";
+import { bikeLean, bump, createBikeBody, drive, gasPressed, me, placeBike } from "./player";
 import { initPhysics } from "./physics";
 import { copPosition, updatePolice, violate, wanted } from "./police";
-import { updateEngine, updateSounds } from "./sound";
+import { thud, updateEngine, updateSounds } from "./sound";
 import { updateDash } from "./dash";
 import { updateMetroTrains } from "./metroTrain";
 import { updateLighting } from "./lighting";
@@ -54,13 +54,17 @@ function update(dt: number) {
   updateZebras(dt);
   updateTraffic(dt);
   updateLandmarks(dt, me);
-  updateMetroTrains(dt, me);
+  const train = updateMetroTrains(dt, me);
   updateLighting(dt, me);
   updatePedestrians(dt);
 
   updateTiles(me);
   const from = { x: me.x, z: me.z };
   const { turn } = drive(dt);
+  if (hitPedestrians(from)) {
+    thud(Math.abs(me.v));
+    bump(0.8);
+  }
 
   const kmh = Math.abs(me.v) * 3.6;
   if (ranRedLight(from, me)) violate("লাল বাতি অমান্য");
@@ -80,7 +84,7 @@ function update(dt: number) {
   } else if (distance > 60) nearStop = false;
 
   const cop = wanted ? copPosition() : null;
-  updateSounds(me, cop, vehicles.filter(v => v.type.model === "ambulance"));
+  updateSounds(me, cop, vehicles.filter(v => v.type.model === "ambulance"), train);
   updateEngine(kmh, gasPressed());
   // যাত্রী বা গন্তব্য পর্যন্ত রাস্তা ধরে পথ, সেকেন্ডে একবার (লক্ষ্য বদলালে সাথে সাথে)
   if ((routeWait -= dt) <= 0 || routeFor !== target) {

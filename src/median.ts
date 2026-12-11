@@ -9,6 +9,7 @@ import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import type { P } from "./config";
 import { nearestRoad, roadsIn, type Road } from "./map";
 import { nearPillar } from "./landmarks";
+import { nearStation } from "./metro";
 import { signalsNear } from "./signals";
 import { onZebra } from "./zebras";
 import { staticMesh } from "./physics";
@@ -114,7 +115,7 @@ function plan(x: number, z: number) {
   // বিলবোর্ডের জায়গা: ডিভাইডারের ওপর, পিলার থেকে দূরে
   const boards: Piece[] = [];
   for (const p of pieces) {
-    if (!nearPillar(p, 5) && !boards.some(b => Math.hypot(b.x - p.x, b.z - p.z) < EVERY)) boards.push(p);
+    if (!nearPillar(p, 5) && !nearStation(p) && !boards.some(b => Math.hypot(b.x - p.x, b.z - p.z) < EVERY)) boards.push(p);
   }
   // বাদ দেওয়া জায়গার বিলবোর্ড সরানো (পরের বিলবোর্ডগুলো যেখানে ছিল সেখানেই থাকে)
   const kept = boards.filter(b => !NO_BOARD.some(q => Math.hypot(b.x - q.x, b.z - q.z) < 10));

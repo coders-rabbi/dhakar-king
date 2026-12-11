@@ -9,6 +9,7 @@ import type { StandardMaterial } from "@babylonjs/core/Materials/standardMateria
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/core/Meshes/instancedMesh";
 import { parts, type ModelName } from "./assets";
+import { plateMaster } from "./plates";
 import type { P } from "./config";
 import { nodes, nodesNear, type Link } from "./roadGraph";
 import { ranRedLight } from "./signals";
@@ -94,6 +95,7 @@ export function buildTraffic() {
       for (const m of masters) m.isVisible = false;
       return masters;
     });
+    const plate = plateMaster(type.model);
     const [w, h, d] = type.size;
     const shape = new PhysicsShapeBox(new Vector3(0, h / 2, 0), Quaternion.Identity(), new Vector3(w, h, d), scene);
     shape.material = { friction: 0, restitution: 0.1 };
@@ -103,6 +105,7 @@ export function buildTraffic() {
       const root = new TransformNode(type.model + "Vehicle", scene);
       root.rotationQuaternion = Quaternion.Identity();
       for (const master of variants[i % variants.length]) master.createInstance(type.model + i).parent = root;
+      if (plate) plate.createInstance("plate" + i).parent = root;
       const v: Vehicle = { root, type, x: 0, z: 0, dx: 0, dz: 1, from: 0, link: nodes[0].links[0], speed: 0, stuck: 0, ghost: 0, away: 0, stay: 0, horn: 0, blocked: 0 };
       if (type.rare) park(v, 30 + Math.random() * 60); // প্রথমবার একটু তাড়াতাড়ি
       else respawn(v);

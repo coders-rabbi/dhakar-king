@@ -1,10 +1,12 @@
 // হাঁটা মানুষ: শরীর, ঊরু, পায়ের নিচের অংশ, হাত আলাদা (scripts/make-models.py-এর walker_*)
 // কতটা সরল তা থেকেই পা ফেলা, হাঁটু ভাঁজ, হাত দোলা, কোমর ওঠা-নামা; দাঁড়ালে ধীরে থেমে যায়
+import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import "@babylonjs/core/Meshes/instancedMesh";
 import { parts, type ModelName } from "./assets";
 import type { P } from "./config";
+import { firstHit } from "./physics";
 import { scene } from "./scene";
 import { sidewalkY } from "./sidewalks";
 
@@ -52,6 +54,7 @@ export type Person = {
   root: TransformNode; pelvis: TransformNode;
   hips: TransformNode[]; knees: TransformNode[]; shoulders: TransformNode[];
   phase: number; swing: number; speed: number; heading: number; size: number;
+  fall: Fall | null; // বাইকের ধাক্কায় উল্টে পড়া (নিচে)
 };
 
 const node = (name: string, parent: TransformNode, x = 0, y = 0) => {
@@ -84,13 +87,14 @@ export function makePerson(i: number, size = 1): Person {
     knees.push(knee);
     shoulders.push(shoulder);
   }
-  return { root, pelvis, hips, knees, shoulders, phase: Math.random() * 6, swing: 0, speed: 0, heading: 0, size };
+  return { root, pelvis, hips, knees, shoulders, phase: Math.random() * 6, swing: 0, speed: 0, heading: 0, size, fall: null };
 }
 
 const wrap = (a: number) => Math.atan2(Math.sin(a), Math.cos(a));
 
 // হঠাৎ অন্য জায়গায় বসানো (হাঁটা নয়)
 export function putPerson(p: Person, at: P, heading: number, y = 0) {
+  if (p.fall) endFall(p);
   p.root.position.set(at.x, y, at.z);
   p.heading = heading;
   p.root.rotation.y = heading;
@@ -149,4 +153,138 @@ function pose(p: Person) {
   p.pelvis.position.y = -lowest + 0.035 * k; // হাঁটার সময় জুতার আগা মাটিতে না ঢোকে
   p.pelvis.rotation.z = 0.035 * k * Math.sin(p.phase); // একটু এপাশ-ওপাশ দোলা
   p.pelvis.rotation.y = 0.05 * k * Math.sin(p.phase);
+}
+
+// ---------- বাইকের ধাক্কা: উড়ে বা উল্টে পড়া, একটু পড়ে থেকে উঠে দাঁড়ানো ----------
+// শরীরটা ভরকেন্দ্র (com) ঘিরে ঘোরে; angle = সোজা অবস্থা থেকে কতটা কাত (axis ঘিরে)
+type Fall = {
+  com: Vector3; vel: Vector3; axis: Vector3; angle: number; spin: number; yaw: Quaternion;
+  stage: "air" | "slide" | "lie" | "up"; t: number; from: number; to: number; feet: Vector3;
+};
+const GRAVITY = 9.81, COM = 0.95, TALL = 1.75, THICK = 0.16; // m (size 1 ধরে)
+const UP = new Vector3(0, 1, 0);
+
+// ভরকেন্দ্র কতটা উঁচুতে থাকলে শরীর মাটি ছোঁয় (সোজা, কাত বা মাথা নিচে)
+const clearance = (p: Person, angle: number) => {
+  const u = Math.cos(angle);
+  return p.size * Math.max(THICK, u > 0 ? u * COM : -u * (TALL - COM));
+};
+
+// ভরকেন্দ্র ও কাত থেকে root-এর (পায়ের তলার) জায়গা ও ঘোরা
+function placeFallen(p: Person, f: Fall) {
+  const q = Quaternion.RotationAxis(f.axis, f.angle);
+  const toCom = new Vector3(0, COM * p.size, 0).applyRotationQuaternionInPlace(q);
+  p.root.position.copyFrom(f.com).subtractInPlace(toCom);
+  q.multiplyToRef(f.yaw, (p.root.rotationQuaternion ??= new Quaternion()));
+}
+
+// dir = ধাক্কার দিক (একক ভেক্টর), speed = বাইকের গতি m/s, side = বাইকের কোন পাশে ছিল (-1/+1)
+export function knockPerson(p: Person, dir: P, speed: number, side: number) {
+  const at = p.root.position, away = side * (0.8 + speed * 0.12);
+  const vel = new Vector3(dir.x * speed * 0.65 + dir.z * away, Math.min(7.5, 1.2 + speed * 0.28), dir.z * speed * 0.65 - dir.x * away);
+  const flat = Math.hypot(vel.x, vel.z) || 1;
+  p.fall = {
+    com: new Vector3(at.x, at.y + COM * p.size, at.z), vel,
+    axis: new Vector3(vel.z / flat, 0, -vel.x / flat),
+    // পায়ে ধাক্কা, তাই পা আগে উড়ে যায়, মাথা পেছনে (বাইকের দিকে) পড়ে
+    angle: 0, spin: -Math.min(11, 2.5 + speed * 0.35), yaw: Quaternion.RotationAxis(UP, p.heading),
+    stage: "air", t: 0, from: 0, to: 0, feet: new Vector3(),
+  };
+  p.speed = p.swing = 0;
+  p.pelvis.position.y = 0;
+  p.pelvis.rotation.set(0, 0, 0);
+}
+
+// হাত-পা ছড়ানো; k = কতটা (0 = সোজা), t = সময় (উড়ন্ত অবস্থায় ছটফট)
+function flail(p: Person, k: number, t: number) {
+  for (let i = 0; i < 2; i++) {
+    const side = i ? 1 : -1, wave = Math.sin(t * 13 + i * Math.PI);
+    p.shoulders[i].rotation.set(FORWARD * k * (1.7 + 0.8 * wave), 0, side * k * 0.8);
+    p.hips[i].rotation.set(FORWARD * k * (0.35 + 0.55 * Math.sin(t * 10 + i * Math.PI)), 0, side * k * 0.22);
+    p.knees[i].rotation.x = -FORWARD * k * (0.7 + 0.4 * wave);
+  }
+}
+
+function endFall(p: Person) {
+  p.fall = null;
+  p.root.rotationQuaternion = null;
+  p.root.rotation.set(0, p.heading, 0);
+  flail(p, 0, 0);
+}
+
+// প্রতি ফ্রেমে, পড়ে থাকা মানুষের জন্য; উঠে দাঁড়ানো শেষ হলে true
+export function stepFall(p: Person, dt: number) {
+  const f = p.fall!;
+  f.t += dt;
+  if (f.stage === "air" || f.stage === "slide") {
+    const before = f.com.clone(), air = f.stage === "air";
+    if (air) f.vel.y -= GRAVITY * dt;
+    f.com.addInPlace(f.vel.scale(dt));
+    // দেয়াল, পিলার বা খুঁটিতে লাগলে সেখানেই থেমে নিচে পড়া
+    if (firstHit(before, new Vector3(f.com.x, before.y, f.com.z))) {
+      f.com.x = before.x;
+      f.com.z = before.z;
+      f.vel.x = f.vel.z = 0;
+    }
+    const ground = feetY(p, f.com);
+    if (air) {
+      f.angle += f.spin * dt;
+      flail(p, 1, f.t);
+      const floor = ground + clearance(p, f.angle);
+      if (f.com.y < floor) f.com.y = floor; // ঘুরতে ঘুরতে মাথা বা পা যেন মাটিতে না ঢোকে
+      if (f.com.y <= floor && f.vel.y < 0) {
+        f.com.y = floor;
+        f.vel.x *= 0.6;
+        f.vel.z *= 0.6;
+        if (f.vel.y < -3) { // জোরে পড়লে একবার-দুবার লাফিয়ে ওঠে
+          f.vel.y *= -0.28;
+          f.spin *= 0.6;
+        } else {
+          f.vel.y = 0;
+          f.stage = "slide";
+        }
+      }
+    } else {
+      // রাস্তায় ঘষটে থামা, শরীর চিত বা উপুড় হয়ে শোয়
+      const slow = Math.exp(-5 * dt);
+      f.vel.x *= slow;
+      f.vel.z *= slow;
+      const flat = Math.round((f.angle - Math.PI / 2) / Math.PI) * Math.PI + Math.PI / 2;
+      f.angle += (flat - f.angle) * Math.min(1, dt * 9);
+      f.com.y = ground + clearance(p, f.angle);
+      flail(p, 0.4, 0);
+      if (Math.hypot(f.vel.x, f.vel.z) < 0.3 && Math.abs(flat - f.angle) < 0.06) {
+        f.stage = "lie";
+        f.angle = flat;
+        f.com.y = ground + clearance(p, flat);
+        flail(p, 0.25, 0);
+        f.t = -Math.random() * 1.2;
+      }
+    }
+    placeFallen(p, f);
+  } else if (f.stage === "lie") {
+    if (f.t > 2.2) {
+      f.stage = "up";
+      f.t = 0;
+      f.from = f.angle;
+      f.to = Math.round(f.angle / (Math.PI * 2)) * Math.PI * 2;
+      f.feet.copyFrom(p.root.position);
+    }
+  } else {
+    const k = Math.min(1, f.t / 1.1), s = k * k * (3 - 2 * k);
+    f.angle = f.from + (f.to - f.from) * s;
+    const ground = feetY(p, f.feet);
+    // পা প্রায় একই জায়গায় রেখে শরীর তোলা
+    const toCom = new Vector3(0, COM * p.size, 0).applyRotationQuaternionInPlace(Quaternion.RotationAxis(f.axis, f.angle));
+    f.com.copyFrom(f.feet).addInPlace(toCom);
+    f.com.y = Math.max(ground + clearance(p, f.angle), ground + toCom.y);
+    flail(p, 0.25 * (1 - s), 0);
+    placeFallen(p, f);
+    if (k >= 1) {
+      endFall(p);
+      p.root.position.y = ground;
+      return true;
+    }
+  }
+  return false;
 }

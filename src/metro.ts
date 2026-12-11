@@ -1,22 +1,28 @@
-// মেট্রো রেল (লাইন ৬): পুরো লাইন জুড়ে ভায়াডাক্ট আর ৩০ মি পরপর পিলার, টাইল ধরে লোড-আনলোড (tiles.ts)
+// মেট্রো রেল (লাইন ৬): পুরো লাইন জুড়ে ভায়াডাক্ট (বাক্স-গার্ডার, দুই পাশে প্যারাপেট, স্লিপারসহ দুই লাইন), ৩০ মি পরপর পিলার,
+// মাথার ওপরে বিদ্যুতের খুঁটি-তার, আর স্টেশন (metroStation.ts); টাইল ধরে লোড-আনলোড (tiles.ts)
 // লাইনের মাঝরেখা OSM থেকে (scripts/metro-line.mjs → meta.json-এর metro); মাপ আনুমানিক
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
+import { CreateLineSystem } from "@babylonjs/core/Meshes/Builders/linesBuilder";
+import { Color3 } from "@babylonjs/core/Maths/math.color";
+import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { P } from "./config";
+import raw from "./data/metro-stations.json";
 import { metro, nearestRoad, roadsIn } from "./map";
 import { staticBox } from "./physics";
-import { box, mat, scene } from "./scene";
+import { mat, scene } from "./scene";
+import { CONCOURSE, HALF, buildStation, type Station } from "./metroStation";
+import { Solid, type Ring, type Section } from "./solid";
+import { metroPanel, trackBed } from "./textures";
 
 export const METRO_Y = 12; // ভায়াডাক্টের মাঝ-উচ্চতা
 const GAP = 30; // m: দুই পিলারের দূরত্ব
 const PIECE = 40; // m: ভায়াডাক্টের এক টুকরো (টাইলে ভাগ করার জন্য)
 const ROUNDABOUT: P = { x: -0.6, z: 1.4 }; // মিরপুর-১০: একটা পিলার ঠিক গোলচত্বরের মাঝে
-const DECK = "#a39c8f", SIDE = "#8d867a", RAIL = "#3a3a3a", PILLAR = "#b3ac9f";
-
-// ভায়াডাক্টের তলা যেন একেবারে কালো না দেখায়
-mat(DECK).emissiveColor.set(0.22, 0.21, 0.19);
+const DECK_TOP = METRO_Y + 0.7; // রেল বসে এর ওপরে (রেলের মাথা METRO_Y + 0.9)
+const WIRE = METRO_Y + 5.9, CARRIER = METRO_Y + 6.6; // ট্রেনের বিদ্যুতের তার ও ওপরের ধরার তার
 
 type Piece = { a: P; b: P; dx: number; dz: number; len: number; mid: P };
 type Pillar = P & { angle: number; s: number };
@@ -60,6 +66,23 @@ function posterMat(i: number) {
 const dist = (a: P, b: P) => Math.hypot(b.x - a.x, b.z - a.z);
 const line: P[] = metro.map(([x, z]) => ({ x, z }));
 
+// স্টেশন (OSM-এর জায়গা) লাইনের কোথায়
+export const stations = raw.map(({ name, x, z }) => {
+  let s = 0, best = Infinity, at = 0;
+  for (let i = 1; i < line.length; i++) {
+    const a = line[i - 1], len = dist(a, line[i]);
+    if (len < 0.01) continue;
+    const dx = (line[i].x - a.x) / len, dz = (line[i].z - a.z) / len;
+    const t = Math.max(0, Math.min(len, (x - a.x) * dx + (z - a.z) * dz));
+    const d = Math.hypot(x - a.x - dx * t, z - a.z - dz * t);
+    if (d < best) [best, s] = [d, at + t];
+    at += len;
+  }
+  return { name, s };
+}).sort((a, b) => a.s - b.s);
+// প্ল্যাটফর্ম ও কনকোর্সের দুই মাথায় টুকরো কাটা (স্টেশনে প্যারাপেট থাকে না)
+const cuts = stations.flatMap(({ s }) => [s - HALF, s - CONCOURSE, s, s + CONCOURSE, s + HALF]).sort((a, b) => a - b);
+
 // লাইনকে ছোট টুকরোয় ভাগ; গোলচত্বরের মাঝ লাইনের কোথায় পড়ে (পিলারের হিসাব সেখান থেকে)
 const pieces: Piece[] = [];
 let travelled = 0, middle = 0, closest = Infinity;
@@ -70,11 +93,15 @@ for (let i = 1; i < line.length; i++) {
   const t = Math.max(0, Math.min(len, (ROUNDABOUT.x - a.x) * dx + (ROUNDABOUT.z - a.z) * dz));
   const d = Math.hypot(ROUNDABOUT.x - a.x - dx * t, ROUNDABOUT.z - a.z - dz * t);
   if (d < closest) [closest, middle] = [d, travelled + t];
-  const n = Math.ceil(len / PIECE);
-  for (let k = 0; k < n; k++) {
-    const p = { x: a.x + dx * ((len * k) / n), z: a.z + dz * ((len * k) / n) };
-    const q = { x: a.x + dx * ((len * (k + 1)) / n), z: a.z + dz * ((len * (k + 1)) / n) };
-    pieces.push({ a: p, b: q, dx, dz, len: len / n, mid: { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 } });
+  const marks = [0, ...cuts.map(c => c - travelled).filter(c => c > 0.01 && c < len - 0.01), len];
+  for (let j = 1; j < marks.length; j++) {
+    const from = marks[j - 1], part = marks[j] - from, n = Math.ceil(part / PIECE);
+    for (let k = 0; k < n; k++) {
+      const at = from + (part * k) / n, to = from + (part * (k + 1)) / n;
+      const p = { x: a.x + dx * at, z: a.z + dz * at }, q = { x: a.x + dx * to, z: a.z + dz * to };
+      if (to - at < 0.01) continue;
+      pieces.push({ a: p, b: q, dx, dz, len: to - at, mid: { x: (p.x + q.x) / 2, z: (p.z + q.z) / 2 } });
+    }
   }
   travelled += len;
 }
@@ -176,36 +203,123 @@ export function nearPillar(p: P, within: number) {
   return false;
 }
 
-// a থেকে b বরাবর লম্বা বাক্স; side = মাঝরেখা থেকে পাশে সরানো
-function beam(a: P, b: P, y: number, w: number, h: number, hex: string, side = 0) {
-  const len = dist(a, b), dx = (b.x - a.x) / len, dz = (b.z - a.z) / len;
-  const m = box(w, h, len, (a.x + b.x) / 2 - dz * side, y, (a.z + b.z) / 2 + dx * side, hex);
-  m.rotation.y = Math.atan2(dx, dz);
-  return m;
-}
-
 const inside = (p: P, x0: number, z0: number, size: number) => p.x >= x0 && p.x < x0 + size && p.z >= z0 && p.z < z0 + size;
 
-// এক টাইলের ভায়াডাক্ট ও পিলার, এক রঙের সব অংশ এক mesh-এ; ফেরত ফাংশন মুছে দেয়
+// টুকরোর এক মাথার বিন্দু ও পাশের দিক; পাশের টুকরোর সাথে মাঝামাঝি (mitre), তাই বাঁকে ফাঁক বা জোড়া থাকে না
+function ringAt(i: number, end: 0 | 1): Ring {
+  const p = pieces[i], o = pieces[end ? i + 1 : i - 1] ?? p;
+  const k = 1 + p.dz * o.dz + p.dx * o.dx; // দুই পাশের দিকের যোগফল ভাগ (১ + cos)
+  const at = end ? p.b : p.a;
+  return { x: at.x, z: at.z, nx: -(p.dz + o.dz) / k, nz: (p.dx + o.dx) / k, s: starts[i] + (end ? p.len : 0) };
+}
+// লাইনের s মিটারের বিন্দু (পাশের দিকসহ)
+function ringOn(s: number): Ring {
+  const p = linePoint(s);
+  return { x: p.x, z: p.z, nx: -p.dz, nz: p.dx, s };
+}
+// লাইনের a থেকে b মিটারের সব বিন্দু
+function ringsBetween(a: number, b: number) {
+  const rings: Ring[] = [ringOn(a)];
+  for (let i = 0; i < pieces.length; i++)
+    if (starts[i] > a + 0.05 && starts[i] < b - 0.05) rings.push(ringAt(i, 0));
+  rings.push(ringOn(b));
+  return rings;
+}
+const atStation = (s: number, extra = 0) => stations.some(st => Math.abs(s - st.s) < HALF + extra);
+
+// গাছ, খুঁটি, বিলবোর্ড যেন স্টেশনের ভেতরে না বসে
+const footprints = stations.map(st => ({ ...ringOn(st.s) }));
+export function nearStation(p: P, within = 12.5) {
+  return footprints.some(f => {
+    const rx = p.x - f.x, rz = p.z - f.z;
+    return Math.abs(rx * f.nz - rz * f.nx) < HALF + 2 && Math.abs(rx * f.nx + rz * f.nz) < within;
+  });
+}
+
+let viaductMats: { panel: StandardMaterial; track: StandardMaterial } | undefined;
+function viaductMaterials() {
+  if (viaductMats) return viaductMats;
+  const panel = new StandardMaterial("metroPanelMat", scene);
+  panel.diffuseTexture = metroPanel();
+  panel.diffuseColor = Color3.FromHexString("#c6c1b6");
+  panel.specularColor = new Color3(0.04, 0.04, 0.04);
+  panel.emissiveColor = new Color3(0.17, 0.16, 0.145); // ভায়াডাক্টের তলা যেন একেবারে কালো না দেখায়
+  const track = new StandardMaterial("metroTrackMat", scene);
+  track.diffuseTexture = trackBed();
+  track.specularColor = new Color3(0.03, 0.03, 0.03);
+  viaductMats = { panel, track };
+  return viaductMats;
+}
+
+// আড়াআড়ি কাটা আকৃতি: (পাশে, উঁচু)
+const slab = (u0: number, u1: number, y0: number, y1: number): Section => [[u0, y0], [u1, y0], [u1, y1], [u0, y1]];
+const GIRDER: Section = [[-4.7, DECK_TOP], [4.7, DECK_TOP], [4.7, DECK_TOP - 0.35], [2.9, DECK_TOP - 0.8], [2.35, METRO_Y - 1.1],
+  [-2.35, METRO_Y - 1.1], [-2.9, DECK_TOP - 0.8], [-4.7, DECK_TOP - 0.35]];
+// পিলারের চওড়া হয়ে ওঠা মাথা (রাস্তা বরাবর ২ মি, পিলারের সমান, তাই পিলারের ছবি ঢাকা পড়ে না)
+const HEAD: Section = [[-1, METRO_Y - 3.3], [1, METRO_Y - 3.3], [3.3, METRO_Y - 1.65], [3.3, METRO_Y - 1.1], [-3.3, METRO_Y - 1.1], [-3.3, METRO_Y - 1.65]];
+// পিলার: কোণা একটু কাটা চৌকো
+const COLUMN: [number, number][] = [[-1, -0.85], [-0.85, -1], [0.85, -1], [1, -0.85], [1, 0.85], [0.85, 1], [-0.85, 1], [-1, 0.85]];
+
+// এক টাইলের ভায়াডাক্ট, তার, পিলার আর স্টেশন, এক material-এর সব অংশ এক mesh-এ; ফেরত ফাংশন মুছে দেয়
 export function buildMetro(x0: number, z0: number, size: number) {
+  const girder = new Solid(), bed = new Solid(), rail = new Solid(), mast = new Solid(), column = new Solid();
+  const wires: Vector3[][] = [];
   const parts: Mesh[] = [];
-  for (const { a, b, dx, dz, len, mid } of pieces) {
-    if (!inside(mid, x0, z0, size)) continue;
-    // বাঁকের ফাঁক ঢাকতে দুই মাথায় একটু বাড়ানো
-    const a2 = { x: a.x - dx * 0.5, z: a.z - dz * 0.5 }, b2 = { x: a.x + dx * (len + 0.5), z: a.z + dz * (len + 0.5) };
-    parts.push(beam(a2, b2, METRO_Y, 9, 1.4, DECK));
-    for (const side of [-4.3, 4.3]) parts.push(beam(a, b, METRO_Y + 1.1, 0.4, 0.9, SIDE, side));
-    for (const side of [-2.7, -1.3, 1.3, 2.7]) parts.push(beam(a, b, METRO_Y + 0.8, 0.15, 0.2, RAIL, side));
+  pieces.forEach(({ mid, len }, i) => {
+    if (!inside(mid, x0, z0, size)) return;
+    const rings = [ringAt(i, 0), ringAt(i, 1)], s = starts[i] + len / 2;
+    girder.prism(GIRDER, rings, i === 0 || i === pieces.length - 1);
+    for (const side of [-1, 1]) {
+      const u = (a: number, b: number): [number, number] => (side > 0 ? [a, b] : [-b, -a]);
+      bed.prism(slab(...u(0.9, 3.1), DECK_TOP, DECK_TOP + 0.06), rings);
+      for (const r of [1.28, 2.72]) rail.prism(slab(...u(r - 0.04, r + 0.04), DECK_TOP + 0.06, DECK_TOP + 0.2), rings);
+      if (atStation(s)) continue;
+      girder.prism(slab(...u(4.45, 4.7), DECK_TOP, DECK_TOP + 1.15), rings, true); // প্যারাপেট
+      girder.prism(slab(...u(4.38, 4.78), DECK_TOP + 1.15, DECK_TOP + 1.27), rings, true); // মাথার পাড়
+      girder.prism(slab(...u(3.65, 4.45), DECK_TOP, DECK_TOP + 0.22), rings); // তার রাখার ঢাকা নালা
+    }
+    // দুই লাইনের ওপরে দুই তার, আর ৬ মি পরপর ঝোলানো সরু তার
+    const [a, b] = rings, n = Math.max(1, Math.ceil(len / 6));
+    for (const u of [-2, 2]) {
+      const at = (r: Ring, y: number) => new Vector3(r.x + r.nx * u, y, r.z + r.nz * u);
+      wires.push([at(a, WIRE), at(b, WIRE)], [at(a, CARRIER), at(b, CARRIER)]);
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n, r = { ...a, x: a.x + (b.x - a.x) * t, z: a.z + (b.z - a.z) * t };
+        wires.push([at(r, WIRE), at(r, CARRIER)]);
+      }
+    }
+  });
+
+  // বিদ্যুতের খুঁটি: দুই লাইন জুড়ে ফটকের মতো, পিলারের তালে (স্টেশনে ছাদের কাঠামোই তার ধরে)
+  for (let s = (middle % GAP) + GAP / 2; s < travelled; s += GAP) {
+    const r = ringOn(s);
+    if (!inside(r, x0, z0, size) || atStation(s, 5)) continue;
+    const fx = r.nz, fz = -r.nx;
+    const at = (u: number, y: number): [number, number, number] => [r.x + r.nx * u, y, r.z + r.nz * u];
+    for (const side of [-1, 1]) {
+      mast.bar(at(side * 4.55, DECK_TOP + 1.2), at(side * 4.55, METRO_Y + 6.4), 0.2, fx, fz);
+      mast.bar(at(side * 4.55, METRO_Y + 6.4), at(side * 3.9, METRO_Y + 7.15), 0.2, fx, fz);
+      mast.bar(at(side * 4.55, METRO_Y + 6.1), at(side * 1.8, METRO_Y + 6.05), 0.08, fx, fz); // তার টেনে রাখার হাত
+      mast.bar(at(side * 2, METRO_Y + 7.15), at(side * 2, CARRIER), 0.09, fx, fz);
+    }
+    mast.bar(at(-3.9, METRO_Y + 7.15), at(3.9, METRO_Y + 7.15), 0.2, fx, fz);
   }
+
   const colliders: (() => void)[] = [];
+  const mine: Ring[] = []; // এই টাইলের স্টেশনের নিচের পিলার
   pillars.forEach((p, k) => {
     if (!inside(p, x0, z0, size)) return;
-    const column = box(2, METRO_Y - 1.9, 2, p.x, (METRO_Y - 1.9) / 2, p.z, PILLAR);
-    const cap = box(7, 1.2, 2.4, p.x, METRO_Y - 1.3, p.z, PILLAR);
-    column.rotation.y = cap.rotation.y = p.angle;
-    parts.push(column, cap);
-    colliders.push(staticBox(2, 10, 2, p.x, 5, p.z));
     const fx = Math.sin(p.angle), fz = Math.cos(p.angle);
+    const ends: Ring[] = [-1, 1].map(e => ({ x: p.x + fx * e, z: p.z + fz * e, nx: -fz, nz: fx, s: p.s + e }));
+    girder.prism(HEAD, ends, true);
+    // পিলারের গা: মাটি থেকে মাথা পর্যন্ত
+    const corner = ([u, w]: [number, number], y: number): [number, number, number] => [p.x - fz * u + fx * w, y, p.z + fx * u + fz * w];
+    COLUMN.forEach((c, i) => {
+      const d = COLUMN[(i + 1) % COLUMN.length], u = (c[0] + d[0]) / 2, w = (c[1] + d[1]) / 2;
+      column.face([corner(c, 0), corner(d, 0), corner(d, METRO_Y - 3.3), corner(c, METRO_Y - 3.3)], [-fz * u + fx * w, 0, fx * u + fz * w],
+        [[i * 1.2, 0], [(i + 1) * 1.2, 0], [(i + 1) * 1.2, METRO_Y - 3.3], [i * 1.2, METRO_Y - 3.3]]);
+    });
+    colliders.push(staticBox(2, 10, 2, p.x, 5, p.z));
     const arts = pillarArt.get(p) ?? [];
     for (const { face, image } of arts) {
       const h = METRO_Y - 1.9;
@@ -227,12 +341,40 @@ export function buildMetro(x0: number, z0: number, size: number) {
       parts.push(plane);
     }
   });
+
+  const stationRemovers: (() => void)[] = [];
+  for (const st of stations) {
+    const centre = ringOn(st.s);
+    if (!inside(centre, x0, z0, size)) continue;
+    for (const p of pillars) if (Math.abs(p.s - st.s) < HALF - 1) mine.push(ringOn(p.s));
+    const station: Station = {
+      name: st.name,
+      at: d => ringOn(st.s + d),
+      rings: (a, b) => ringsBetween(st.s + a, st.s + b),
+    };
+    stationRemovers.push(buildStation(station, mine.splice(0)));
+  }
+
   const groups = new Map<unknown, Mesh[]>();
   for (const m of parts) groups.set(m.material, [...(groups.get(m.material) ?? []), m]);
-  const merged = [...groups.values()].map(list => Mesh.MergeMeshes(list, true, true));
+  const { panel, track } = viaductMaterials();
+  const merged: (Mesh | null)[] = [
+    ...[...groups.values()].map(list => Mesh.MergeMeshes(list, true, true)),
+    girder.mesh("metroGirder", panel),
+    column.mesh("metroColumn", panel),
+    bed.mesh("metroBed", track),
+    rail.mesh("metroRail", mat("#55585c")),
+    mast.mesh("metroMast", mat("#d5dade")),
+  ];
   for (const m of merged) m?.freezeWorldMatrix();
+  if (wires.length) {
+    const lines = CreateLineSystem("wires", { lines: wires }, scene); // নাম "wires": ছায়া নেয় না, ফেলে না
+    lines.color = new Color3(0.18, 0.19, 0.2);
+    lines.isPickable = false;
+    merged.push(lines);
+  }
   return () => {
     for (const m of merged) m?.dispose();
-    for (const remove of colliders) remove();
+    for (const remove of [...colliders, ...stationRemovers]) remove();
   };
 }

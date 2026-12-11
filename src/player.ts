@@ -7,6 +7,7 @@ import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { start } from "./map";
 import { TOP_SPEED } from "./config";
 import { bikeModel, footDown } from "./bikeModel";
+import { plateMaster } from "./plates";
 import { scene } from "./scene";
 import { model } from "./assets";
 import { NOT_SEEN_BY_RAYS, step } from "./physics";
@@ -21,6 +22,9 @@ export const bikeLean = () => (down ? 0 : lean); // পা নামানো �
 export const me = { ...start, v: 0 };
 
 const bike = bikeModel();
+const plate = plateMaster("bike")!; // পেছনের নম্বর প্লেট
+plate.isVisible = true;
+plate.parent = bike;
 createDash(bike); // চালকের চোখে ভিউতে মিটার প্যানেল
 const pillion = model("pillion", bike);
 pillion.setEnabled(false);
@@ -49,6 +53,12 @@ export function stopBike() {
   me.v = 0;
   body.setLinearVelocity(Vector3.Zero());
   body.setAngularVelocity(Vector3.Zero());
+}
+
+// মানুষে ধাক্কা: বাইকের গতি একটু কমে
+export function bump(keep: number) {
+  me.v *= keep;
+  body.setLinearVelocity(body.getLinearVelocity().scale(keep));
 }
 
 const vel = new Vector3();

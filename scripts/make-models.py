@@ -995,63 +995,137 @@ def rickshaw():
 
 # ---------- মেট্রো রেল (লাইন ৬ ধাঁচের): সাদা শরীর, জানালার ওপরে সবুজ দাগ, দরজায় লাল দাগ, চালকের মাথা সবুজ-কালো কাচ, নিচে লাল ----------
 # এক বগি ২০ মি; মাটি = রেলের ওপরের তল; সামনে = +forward (চালকের বগির নাক)
-M_WHITE = ("metroWhite", "f2f2ef")
-M_GREEN = ("metroGreen", "1e9e58")
+M_WHITE = ("metroWhite", "e3e6e8")  # স্টেইনলেস স্টিলের গা
+M_GREEN = ("metroGreen", "12905a")
 M_RED = ("metroRed", "d7262c")
-M_WINDOW = ("metroWindow", "6f777e")
-M_DOOR = ("metroDoor", "dcdfe2")
-M_ROOF = ("metroRoof", "cfd3d6")
-M_GLASS = ("glass", "1d2a36")
+M_WINDOW = ("metroWindow", "1b2630")
+M_DOOR = ("metroDoor", "cdd2d6")
+M_ROOF = ("metroRoof", "b9bfc4")
+M_TRIM = ("metroTrim", "8e959c")
+M_UNDER = ("metroUnder", "50555b")
+M_WHEEL = ("metroWheel", "2c2f33")
+M_AC = ("metroAC", "a9afb5")
+M_GLASS = ("glass", "121b24")
+
+
+def prism(section, back, front, material):
+    """সামনে থেকে দেখা আকৃতি (ডানে, উপরে), back থেকে front পর্যন্ত টানা"""
+    n = len(section)
+    verts = [place((x, forward, up)) for forward in (back, front) for x, up in section]
+    faces = [tuple(range(n)), tuple(range(2 * n - 1, n - 1, -1))]
+    faces += [(i, i + n, (i + 1) % n + n, (i + 1) % n) for i in range(n)]
+    mesh = bpy.data.meshes.new("prism")
+    mesh.from_pydata(verts, [], faces)
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("prism", mesh)
+    bpy.context.collection.objects.link(obj)
+    mesh.materials.append(mat(*material))
+
+
+def metro_bogie(fw):
+    """বগি-চাকার সেট: দুই পাশের ফ্রেম, চারটা চাকা, স্প্রিং"""
+    box((1.3, 0.7, 0.25), (0, fw, 0.62), M_UNDER)
+    for s in (-1, 1):
+        box((0.16, 3.0, 0.2), (s * 1.0, fw, 0.58), M_UNDER)
+        box((0.34, 0.6, 0.24), (s * 0.95, fw, 0.84), DARK)  # বাতাসের স্প্রিং
+        for k in (-1, 1):
+            at = fw + k * 1.05
+            rod((s * 0.82, at, 0.42), (s * 0.68, at, 0.42), 0.42, M_WHEEL, 16)
+            rod((s * 0.9, at, 0.42), (s * 0.82, at, 0.42), 0.2, M_TRIM, 12)  # চাকার ঢাকনা
+            box((0.2, 0.36, 0.3), (s * 1.06, at, 0.45), DARK)
 
 
 def metro_body(back, front, doors, windows):
     """বগির শরীর back থেকে front পর্যন্ত (সামনে মিটারে); doors/windows = দরজা-জানালার মাঝ"""
     length, mid = front - back, (front + back) / 2
     box((2.9, length, 2.65), (0, mid, 2.425), M_WHITE)
-    box((2.7, length, 0.2), (0, mid, 3.85), M_ROOF)
-    box((2.92, length, 0.14), (0, mid, 3.5), M_GREEN)  # জানালার ওপরের সবুজ দাগ
-    box((2.4, length - 1, 0.55), (0, mid, 0.85), DARK)  # নিচের কাঠামো
-    for fw in (mid - length * 0.28, mid + length * 0.28):
-        box((1.6, 3.0, 0.32), (0, fw, 4.1), ("metroAC", "bfc4c8"))  # ছাদের এসি
+    prism([(-1.45, 3.75), (1.45, 3.75), (1.32, 3.96), (0.85, 4.08), (-0.85, 4.08), (-1.32, 3.96)], back, front, M_ROOF)  # বাঁকানো ছাদ
+    box((2.93, length, 0.17), (0, mid, 3.43), M_GREEN)  # জানালার ওপরের সবুজ দাগ
+    box((2.94, length, 0.04), (0, mid, 3.72), M_TRIM)  # ছাদের নালি
+    for up in (1.28, 1.5, 1.72, 1.94):  # গায়ের ঢেউখেলানো পাতের রেখা
+        box((2.915, length, 0.025), (0, mid, up), M_TRIM)
+    box((2.8, length - 0.3, 0.16), (0, mid, 1.04), M_TRIM)
+    for fw in (mid - length * 0.3, mid + length * 0.3):  # ছাদের এসি, ওপরে বাতাস যাওয়ার ফাঁক
+        box((1.9, 3.4, 0.28), (0, fw, 4.2), M_AC)
+        for k in range(-5, 6):
+            box((1.5, 0.12, 0.02), (0, fw + k * 0.28, 4.35), M_UNDER)
+    # নিচের যন্ত্রপাতির বাক্স
+    for off, size, w in ((-2.9, 1.9, 2.5), (-0.5, 2.4, 2.3), (2.3, 1.5, 2.5)):
+        box((w, size, 0.55), (0, mid + off, 0.7), M_UNDER)
+        for s in (-1, 1):
+            box((0.03, size - 0.3, 0.36), (s * (w / 2 + 0.005), mid + off, 0.7), DARK)
     for s in (-1, 1):
         for fw in doors:
-            box((0.03, 1.4, 2.0), (s * 1.455, fw, 2.15), M_DOOR)
-            box((0.04, 0.07, 2.0), (s * 1.462, fw, 2.15), M_RED)  # দুই পাল্লার মাঝে লাল দাগ
+            box((0.03, 1.55, 2.14), (s * 1.452, fw, 2.17), M_TRIM)  # চৌকাঠ
             for k in (-1, 1):
-                box((0.04, 0.42, 0.75), (s * 1.465, fw + k * 0.36, 2.62), M_WINDOW)
+                box((0.04, 0.67, 2.02), (s * 1.458, fw + k * 0.345, 2.14), M_DOOR)
+                box((0.045, 0.07, 2.02), (s * 1.463, fw + k * 0.05, 2.14), M_RED)  # পাল্লার জোড়ায় লাল দাগ
+                box((0.05, 0.38, 0.95), (s * 1.465, fw + k * 0.37, 2.52), M_WINDOW)
         for fw, w in windows:
-            box((0.03, w, 0.85), (s * 1.458, fw, 2.65), M_WINDOW)
-    for fw in (mid - length * 0.33, mid + length * 0.33):  # দুই বগি-চাকার সেট
-        box((2.2, 2.6, 0.3), (0, fw, 0.6), DARK)
-        for s in (-1, 1):
-            for k in (-1, 1):
-                rod((s * 0.82, fw + k * 0.95, 0.43), (s * 0.7, fw + k * 0.95, 0.43), 0.43, ("metroWheel", "3a3d42"), 12)
+            box((0.03, w + 0.14, 1.04), (s * 1.453, fw, 2.58), M_TRIM)
+            box((0.04, w, 0.9), (s * 1.458, fw, 2.58), M_WINDOW)
+            if w > 1.5:
+                box((0.045, 0.05, 0.9), (s * 1.461, fw, 2.58), M_TRIM)
+    for fw in (mid - length * 0.35, mid + length * 0.35):
+        metro_bogie(fw)
+
+
+def gangway(fw):
+    """দুই বগির মাঝের ভাঁজ করা ঢাকা পথ"""
+    for k in range(3):
+        box((2.3 - (k % 2) * 0.12, 0.07, 2.55 - (k % 2) * 0.1), (0, fw + (k - 1) * 0.07, 2.35), DARK)
 
 
 def metro_car():
     """মাঝের বগি: দুই পাশে চারটা করে দরজা, দুই মাথায় বগির মাঝের ঢাকা পথ"""
     metro_body(-10, 10, (-7.2, -2.4, 2.4, 7.2), ((-9.1, 1.1), (-4.8, 2.4), (0, 2.4), (4.8, 2.4), (9.1, 1.1)))
     for fw in (-10.1, 10.1):
-        box((1.7, 0.3, 2.5), (0, fw, 2.3), DARK)
+        gangway(fw)
+
+
+def metro_car_panto():
+    """প্যান্টোগ্রাফওয়ালা মাঝের বগি: মাথা রেল থেকে ৫ মি উঁচুতে তার ছোঁয়"""
+    metro_car()
+    box((1.4, 1.8, 0.08), (0, 0, 4.14), M_UNDER)
+    for s in (-1, 1):
+        rod((s * 0.55, -0.7, 4.12), (s * 0.55, -0.7, 4.28), 0.09, ("metroInsulator", "a8442c"), 8)
+        rod((s * 0.55, -0.7, 4.28), (0, 0.55, 4.62), 0.035, DARK, 6)
+        rod((s * 0.4, 0.55, 4.62), (0, -0.05, 4.96), 0.028, DARK, 6)
+    rod((-0.45, 0.55, 4.62), (0.45, 0.55, 4.62), 0.03, DARK, 6)
+    for k in (-0.18, 0.18):
+        box((1.7, 0.07, 0.05), (0, -0.05 + k, 4.98), DARK)
+    rod((0, -0.25, 4.96), (0, 0.15, 4.96), 0.03, DARK, 6)
 
 
 def metro_cab():
     """চালকের বগি: সামনে সবুজ মাথা, কালো কাচ, মাঝে সাদা আর হেডলাইট, নিচে লাল"""
-    metro_body(-10, 8.6, (-7.2, -2.4, 2.4), ((-9.1, 1.1), (-4.8, 2.4), (0, 2.4), (5.0, 2.2), (7.7, 1.0)))
-    box((1.7, 0.3, 2.5), (0, -10.1, 2.3), DARK)
+    metro_body(-10, 8.6, (-7.2, -2.4, 2.4), ((-9.1, 1.1), (-4.8, 2.4), (0, 2.4), (5.0, 2.2), (7.0, 0.9)))
+    gangway(-10.1)
     # নাক: পাশ থেকে দেখা আকৃতি (সামনে, উপরে, চওড়ার অনুপাত)
-    panel([(8.55, 0.6, 1), (9.9, 0.6, 0.85), (10.15, 0.95, 0.92), (10.15, 1.4, 0.97), (8.55, 1.4, 1)], 1.45, M_RED)
-    panel([(8.55, 1.4, 1), (10.15, 1.4, 0.97), (10.1, 2.4, 1), (8.55, 2.4, 1)], 1.45, M_WHITE)
-    panel([(8.55, 2.4, 1), (10.1, 2.4, 1), (9.85, 3.45, 0.95), (9.35, 3.9, 0.88), (8.55, 3.95, 0.93)], 1.45, M_GREEN)
-    panel([(10.105, 2.52, 0.84), (10.15, 2.52, 0.84), (9.93, 3.36, 0.8), (9.885, 3.36, 0.8)], 1.45, M_GLASS)  # সামনের কাচ
-    box((1.2, 0.05, 0.16), (0, 9.42, 3.72), M_GLASS)  # গন্তব্যের বোর্ড
-    box((1.0, 0.03, 0.08), (0, 9.45, 3.72), ("metroLed", "ffb300"))
+    panel([(8.55, 0.65, 1), (9.85, 0.65, 0.8), (10.15, 1.0, 0.9), (10.15, 1.35, 0.94), (8.55, 1.75, 1.004)], 1.45, M_RED)
+    panel([(8.55, 1.75, 1), (10.15, 1.35, 0.94), (10.15, 2.4, 0.95), (8.55, 2.4, 1)], 1.45, M_WHITE)
+    panel([(8.55, 2.4, 1), (10.15, 2.4, 0.95), (10.0, 3.55, 0.93), (9.55, 3.98, 0.82), (8.55, 4.08, 0.8)], 1.45, M_GREEN)
+    panel([(10.12, 2.45, 0.84), (10.165, 2.45, 0.84), (10.06, 3.2, 0.82), (10.015, 3.2, 0.82)], 1.45, M_GLASS)  # সামনের কাচ
+    box((1.62, 0.05, 0.34), (0, 10.0, 3.42), DARK, 0.0)  # গন্তব্যের বোর্ডের ঘর (লেখা গেমে বসে)
+    rod((0.1, 10.19, 2.5), (0.55, 10.13, 2.98), 0.016, DARK, 5)  # ওয়াইপার
+    rod((0, 10.16, 2.45), (0, 10.07, 3.2), 0.02, DARK, 5)
     for s in (-1, 1):
-        box((0.42, 0.06, 0.26), (s * 0.85, 10.14, 1.95), ("metroLamp", "e9eef2"))  # হেডলাইটের ঘর
-        for k in (-1, 1):
-            blob((0.07, 0.03, 0.07), (s * 0.85 + k * 0.1, 10.17, 1.95), LIGHT, 1)
-        box((0.03, 1.0, 0.75), (s * 1.46, 8.9, 2.75), M_GLASS)  # চালকের পাশের জানালা
-    box((0.35, 0.4, 0.3), (0, 10.25, 0.8), DARK)  # কাপলার
+        box((0.52, 0.08, 0.28), (s * 0.84, 10.14, 1.72), DARK)  # বাতির ঘর
+        blob((0.11, 0.07, 0.11), (s * 0.97, 10.2, 1.72), ("metroHead", "fff6d0"), 2)
+        blob((0.08, 0.06, 0.08), (s * 0.71, 10.2, 1.72), ("metroTail", "ff4136"), 2)
+        # পাশের কাচ আর চালকের দরজা
+        box((0.04, 0.6, 0.8), (s * 1.405, 8.95, 2.7), M_GLASS)
+        box((0.03, 0.8, 2.14), (s * 1.455, 8.05, 2.17), M_TRIM)
+        box((0.04, 0.68, 2.02), (s * 1.46, 8.05, 2.14), M_DOOR)
+        box((0.05, 0.4, 0.7), (s * 1.465, 8.05, 2.62), M_WINDOW)
+        rod((s * 1.5, 7.55, 1.5), (s * 1.5, 7.55, 2.7), 0.02, M_TRIM, 5)  # হাতল
+        rod((s * 0.55, 10.0, 0.55), (s * 0.35, 10.3, 0.5), 0.05, M_UNDER, 6)
+    box((0.35, 0.45, 0.28), (0, 10.3, 0.78), M_UNDER)  # কাপলার
+    box((2.0, 0.25, 0.35), (0, 9.75, 0.52), M_UNDER)
 
 
 def export(build):
@@ -1070,6 +1144,6 @@ def export(build):
 os.makedirs(OUT, exist_ok=True)
 only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
 for model in (bike, rider, rider_stop, rider_hands, pillion, person, walker_body, walker_body2, walker_thigh, walker_shin, walker_arm,
-              tree, tree_low, tree_tall, tree_tall_low, palm_tree, palm_low, bush, bush_low, bush_flower, bush_flower_low, lamp, lamp_low, car, cng, bus, ambulance, microbus, rickshaw, metro_car, metro_cab):
+              tree, tree_low, tree_tall, tree_tall_low, palm_tree, palm_low, bush, bush_low, bush_flower, bush_flower_low, lamp, lamp_low, car, cng, bus, ambulance, microbus, rickshaw, metro_car, metro_car_panto, metro_cab):
     if not only or model.__name__ in only:
         export(model)

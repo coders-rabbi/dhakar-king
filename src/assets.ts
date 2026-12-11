@@ -11,7 +11,7 @@ import { glossy, scene } from "./scene";
 import { loading } from "./loading";
 import { fronds, leaves } from "./textures";
 
-const NAMES = ["bike", "rider", "rider_stop", "rider_hands", "pillion", "person", "walker_body", "walker_body2", "walker_thigh", "walker_shin", "walker_arm", "tree", "tree_low", "tree_tall", "tree_tall_low", "palm_tree", "palm_low", "bush", "bush_low", "bush_flower", "bush_flower_low", "lamp", "lamp_low", "car", "cng", "bus", "ambulance", "microbus", "rickshaw", "metro_car", "metro_cab"] as const;
+const NAMES = ["bike", "rider", "rider_stop", "rider_hands", "pillion", "person", "walker_body", "walker_body2", "walker_thigh", "walker_shin", "walker_arm", "tree", "tree_low", "tree_tall", "tree_tall_low", "palm_tree", "palm_low", "bush", "bush_low", "bush_flower", "bush_flower_low", "lamp", "lamp_low", "car", "cng", "bus", "ambulance", "microbus", "rickshaw", "metro_car", "metro_car_panto", "metro_cab"] as const;
 export type ModelName = (typeof NAMES)[number];
 
 // Blender-এর material নাম ধরে রাখা হয়, যাতে পরে রং বদলানো যায়
@@ -38,6 +38,7 @@ function partMat(name: string, color: Color3) {
       m.twoSidedLighting = true;
       m.diffuseColor = color.scale(1.4);
     }
+    if (/^metro(Head|Tail)$/.test(name)) m.emissiveColor = color.scale(0.8); // ট্রেনের জ্বলা বাতি
     partMats[name] = m;
   }
   return partMats[name];

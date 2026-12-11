@@ -4,6 +4,7 @@ import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import type { P } from "./config";
 import { onRoad, roadsIn, start } from "./map";
+import { nearStation } from "./metro";
 import { box, scene } from "./scene";
 
 // লেখা বদলাতে এই তালিকা বদলান
@@ -20,7 +21,7 @@ export function buildBillboards() {
   for (const { r, p } of spots) {
     const i = placed.length;
     if (i === ADS.length) break;
-    if (placed.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 100)) continue;
+    if (nearStation(p) || placed.some(q => Math.hypot(q.x - p.x, q.z - p.z) < 100)) continue;
     placed.push(p);
     box(0.4, 7, 0.4, p.x, 3.5, p.z, "#555555");
     const tex = new DynamicTexture("ad" + i, { width: 512, height: 256 }, scene, true);
