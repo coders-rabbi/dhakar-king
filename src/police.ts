@@ -8,8 +8,8 @@ import { me, stopBike } from "./player";
 import { firstHit } from "./physics";
 import { distOf, nodes, routeTo, segmentAt, type Route } from "./roadGraph";
 
-const police = bikeModel({ paint: "#f5f5f5", shirt: "#1c3d2e", helmet: "#f5f5f5" });
-const siren = box(0.22, 0.16, 0.22, 0, 1.0, -0.9, "#1565c0", police);
+const police = bikeModel({ paint: "#f5f5f5", bikeRim: "#2a2c31", shirt: "#1c3d2e", helmet: "#f5f5f5" });
+const siren = box(0.2, 0.12, 0.16, 0, 1.12, -0.86, "#1565c0", police);
 police.setEnabled(false);
 
 const cop = { x: 0, z: 0, from: 0, to: 0 }; // from → to যে রাস্তার অংশে আছে

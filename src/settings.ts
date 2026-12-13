@@ -22,7 +22,9 @@ const state = {
   sound: saved.sound !== false,
   volume: typeof saved.volume === "number" ? saved.volume : 0.8,
   view: (saved.view === "rider" ? "rider" : "chase") as View,
-  shadows: saved.shadows !== false, // দুর্বল কম্পিউটারে বন্ধ রাখলে গেম দ্রুত চলে
+  // ছায়া শুরুতে বন্ধ (ভারী); আগের সংস্করণ সব সময় true সেভ করত, তাই নতুন চিহ্ন (shadowV) না থাকলে বন্ধ ধরা
+  shadows: saved.shadowV === 2 && saved.shadows === true,
+  shadowV: 2,
 };
 
 export const view = () => state.view;

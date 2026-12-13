@@ -1,14 +1,17 @@
 // মিনি ম্যাপে ক্লিক করলে বড় ম্যাপ: উত্তর ওপরে, রাস্তা-বিল্ডিং-জায়গার নাম, টেনে সরানো ও বড়-ছোট করা যায়
-// খোলা থাকলে খেলা থেমে থাকে (main.ts)। কোনো জায়গায় ক্লিক করলে সেখানকার নাম ওপরে দেখায়
+// খোলা থাকলে খেলা থেমে থাকে (main.ts)। কোনো জায়গায় ক্লিক করলে সেখানকার নাম ওপরে দেখায়, সাথে "📍 এখানে যাব":
+// চাপলে সেটা নিজের গন্তব্য পিন হয় (pin.ts), ম্যাপ বন্ধ হয় আর রাস্তা ধরে পথ দেখায়
 // পুরো ঢাকা দেখা যায়: দূর থেকে শুধু বড় রাস্তা, কাছে এলে সব রাস্তা, আরও কাছে বিল্ডিং (টাইল ধরে আনা)
 import details from "./data/details.json";
 import type { P } from "./config";
 import { $ } from "./dom";
+import { say } from "./hud";
+import { PIN_COLOR, PIN_ROUTE, clearPin, pin, pinName, setPin } from "./pin";
 import { BOUNDS, KIND_COLORS, TILE, boundary, buildingTiles, inBounds, metro, roads, roadsIn, streetNames, streets, type Building, type Road } from "./map";
 
 // route = যাত্রী/গন্তব্য পর্যন্ত রাস্তা ধরে পথ; place = গন্তব্যের রাস্তার নাম
 // target = যাত্রী বা গন্তব্য (অনুরোধ নেওয়ার আগে null); riders = কাছের অপেক্ষমাণ যাত্রী
-export type Marks = { me: P & { a: number }; target: P | null; riding: boolean; police: P | null; clock: number; route: P[]; place: string | null; riders: P[] };
+export type Marks = { me: P & { a: number }; target: P | null; riding: boolean; police: P | null; clock: number; route: P[]; place: string | null; riders: P[]; pin: P | null; pinRoute: boolean; bike?: P | null }; // bike = হেঁটে চলার সময় বাইক কোথায় রাখা
 
 const CIRCLE = { name: "মিরপুর-১০ গোলচত্বর", x: -0.6, z: 1.4 };
 const KIND_NAMES: Record<string, string> = { mosque: "মসজিদ", school: "শিক্ষাপ্রতিষ্ঠান", health: "হাসপাতাল/স্বাস্থ্য", market: "দোকান/মার্কেট", church: "গির্জা" };
@@ -18,6 +21,10 @@ const box = $("bigmap");
 const canvas = box.querySelector("canvas")!;
 const g = canvas.getContext("2d")!;
 const info = $("bmInfo");
+const infoName = $("bmName"), pinBtn = $("bmPin");
+let picked: { p: P; name: string } | null = null; // ম্যাপে শেষ ক্লিক করা জায়গা
+const UNKNOWN = ["এই জায়গার নাম জানা নেই", "বিল্ডিং (নাম জানা নেই)"];
+const bn = (n: number | string) => String(n).replace(/\d/g, d => "০১২৩৪৫৬৭৮৯"[+d]);
 
 let marks: Marks | null = null;
 let scale = 1, cx = 0, cz = 0; // পিক্সেল প্রতি মিটার, আর পর্দার মাঝে কোন জায়গা
@@ -140,7 +147,7 @@ function draw() {
   // যাত্রী বা গন্তব্য পর্যন্ত পথ
   if (marks && marks.route.length > 1) {
     g.lineJoin = "round";
-    for (const [color, width] of [["#000000aa", 8], [marks.riding ? "#00e676" : "#ffd600", 4.5]] as const) {
+    for (const [color, width] of [["#000000aa", 8], [marks.pinRoute ? PIN_ROUTE : marks.riding ? "#00e676" : "#ffd600", 4.5]] as const) {
       g.strokeStyle = color;
       g.lineWidth = width / scale;
       g.beginPath();
@@ -249,12 +256,42 @@ function drawMarks(w: number, h: number, free: (a: number[]) => boolean) {
   }
   if (m.target) dot(m.target, m.riding ? "#00e676" : "#ffd600", m.riding ? `গন্তব্য${m.place ? ": " + m.place : ""}` : "যাত্রী");
   if (m.police) dot(m.police, "#ff1744", "পুলিশ");
+  // নিজের পিন করা গন্তব্য, আর এইমাত্র ক্লিক করা জায়গা (পিন করার আগে)
+  const flag = (p: P, color: string, label: string) => {
+    const fx = sx(p.x), fy = sy(p.z);
+    g.fillStyle = color;
+    g.strokeStyle = "#000";
+    g.lineWidth = 2;
+    g.beginPath();
+    g.moveTo(fx, fy);
+    g.bezierCurveTo(fx - 4, fy - 12, fx - 11, fy - 16, fx - 11, fy - 26);
+    g.arc(fx, fy - 26, 11, Math.PI, 0);
+    g.bezierCurveTo(fx + 11, fy - 16, fx + 4, fy - 12, fx, fy);
+    g.fill();
+    g.stroke();
+    g.fillStyle = "#fff";
+    g.beginPath();
+    g.arc(fx, fy - 26, 4, 0, Math.PI * 2);
+    g.fill();
+    g.font = `700 13px ${FONT}`;
+    g.textAlign = "center";
+    g.strokeStyle = "#000000cc";
+    g.lineWidth = 3;
+    g.strokeText(label, fx, fy - 46);
+    g.fillStyle = color;
+    g.fillText(label, fx, fy - 46);
+    const tw = g.measureText(label).width;
+    free([fx - tw / 2, fy - 54, fx + tw / 2, fy + 2]);
+  };
+  if (pin) flag(pin, PIN_COLOR, `গন্তব্য${pinName ? ": " + pinName : ""}`);
+  if (picked) flag(picked.p, "#ffffff", "এখানে?");
 
+  // নিজের জায়গা: লাল তীর
   const x = sx(m.me.x), y = sy(m.me.z);
   g.save();
   g.translate(x, y);
   g.rotate(m.me.a);
-  g.fillStyle = "#ffffff";
+  g.fillStyle = "#ff1111";
   g.strokeStyle = "#000000";
   g.lineWidth = 2;
   g.beginPath();
@@ -297,6 +334,35 @@ function nameAt(p: P) {
   return "এই জায়গার নাম জানা নেই";
 }
 
+// ক্লিক করা জায়গার নাম আর "এখানে যাব" বোতাম
+function pick(p: P) {
+  const name = nameAt(p);
+  picked = { p, name };
+  const away = marks ? Math.hypot(p.x - marks.me.x, p.z - marks.me.z) : 0;
+  infoName.textContent = name + (away > 30 ? ` · সোজা ${bn(away >= 1000 ? (away / 1000).toFixed(1) + " কিমি" : Math.round(away / 10) * 10 + " মি")}` : "");
+  pinBtn.hidden = !inBounds(p);
+  info.hidden = false;
+  draw();
+}
+// লাল পিনের আইকনে (ডগা থেকে মাথা পর্যন্ত) ক্লিক হলো কিনা
+function hitsPin(px: number, py: number) {
+  if (!pin) return false;
+  const fx = sx(pin.x), fy = sy(pin.z);
+  return Math.abs(px - fx) <= 15 && py >= fy - 40 && py <= fy + 5;
+}
+function removePin() {
+  clearPin();
+  clearPick();
+  if (marks?.pinRoute) marks.route = [];
+  infoName.textContent = "";
+  say("📍 গন্তব্যের পিন সরানো হয়েছে", 3);
+  draw();
+}
+function clearPick() {
+  picked = null;
+  info.hidden = true;
+}
+
 function zoom(by: number, px = canvas.clientWidth / 2, py = canvas.clientHeight / 2) {
   const at = worldAt(px, py);
   scale = Math.min(4, Math.max(MIN_SCALE, scale * by));
@@ -308,7 +374,7 @@ function zoom(by: number, px = canvas.clientWidth / 2, py = canvas.clientHeight 
 
 export function openBigMap(m: Marks) {
   marks = m;
-  info.textContent = "";
+  clearPick();
   box.hidden = false;
   // নিজের জায়গা আর যাত্রী/গন্তব্য দুটোই যেন দেখা যায়
   const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -358,7 +424,10 @@ const release = (e: PointerEvent) => {
   pinch = 0;
   if (pointers.size) return;
   canvas.classList.remove("drag");
-  if (moved < 6 && e.type === "pointerup") info.textContent = nameAt(worldAt(e.offsetX, e.offsetY));
+  if (moved < 6 && e.type === "pointerup") {
+    if (hitsPin(e.offsetX, e.offsetY)) removePin();
+    else pick(worldAt(e.offsetX, e.offsetY));
+  }
 };
 canvas.addEventListener("pointerup", release);
 canvas.addEventListener("pointercancel", release);
@@ -374,6 +443,15 @@ $("bmMe").onclick = () => {
   draw();
 };
 $("bmClose").onclick = close;
+pinBtn.onclick = () => {
+  if (!picked) return;
+  const name = UNKNOWN.includes(picked.name) ? null : picked.name;
+  setPin(picked.p, name);
+  say(`📍 গন্তব্য ঠিক হয়েছে${name ? ": " + name : ""} · মিনি ম্যাপে নীল রেখা ধরে যান`, 5);
+  clearPick();
+  close();
+};
+
 box.addEventListener("pointerdown", e => e.target === box && close()); // চারপাশের অন্ধকার অংশে ক্লিক
 addEventListener("keydown", e => {
   if (box.hidden) return;

@@ -207,7 +207,8 @@ $("phNo").addEventListener("click", reject.bind(null, false));
 
 // ---------- প্রতি ফ্রেমে ----------
 // distance = যেখানে যেতে হবে সেখানকার দূরত্ব (কোথাও যাওয়ার না থাকলে -1); earned = পাওয়া ভাড়া
-export function updatePassenger(dt: number, kmh: number) {
+// onBike = false হলে (হেঁটে চলছে) যাত্রী তোলা বা নামানো হয় না
+export function updatePassenger(dt: number, kmh: number, onBike = true) {
   let earned = paid; // বেছে নেওয়ার পর পাওয়া ভাড়া (কী বা ক্লিক থেকে)
   paid = 0;
   if ((scan -= dt) <= 0) {
@@ -238,7 +239,7 @@ export function updatePassenger(dt: number, kmh: number) {
     else ($("phTime") as HTMLElement).style.width = `${(askLeft / ASK) * 100}%`;
   } else if (target && trip && phase !== "paying") {
     const distance = dist(target);
-    if (distance < 4 && kmh < 8) {
+    if (onBike && distance < 4 && kmh < 8) {
       if (phase === "pickup") {
         phase = "riding";
         riding = true;

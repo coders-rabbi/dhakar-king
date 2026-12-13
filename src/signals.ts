@@ -3,7 +3,7 @@
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import type { P } from "./config";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { nearestRoad, roadsIn, signalPoints, type Road } from "./map";
 import { nodes } from "./roadGraph";
 import { staticBox } from "./physics";
@@ -145,9 +145,17 @@ export function buildSignals(x0: number, z0: number, size: number) {
     const width = s.oneway ? s.w : s.w / 2, shift = s.oneway ? 0 : s.w / 4;
     box(width, 0.02, 0.4, s.x + lx * shift, 0.09, s.z + lz * shift, "#ffffff").rotation.y = angle;
   }
-  for (const m of meshes) m.freezeWorldMatrix();
+  // একই material-এর সব অংশ এক mesh-এ (বাতির material দিক-রং ধরে ভাগ করা, তাই জ্বলা-নেভা ঠিক থাকে): কম draw call
+  const groups = new Map<unknown, Mesh[]>();
+  for (const m of meshes) groups.set(m.material, [...(groups.get(m.material) ?? []), m]);
+  const merged = [...groups.values()].map(list => {
+    const one = list.length > 1 ? Mesh.MergeMeshes(list, true, true)! : list[0];
+    one.isPickable = false;
+    one.freezeWorldMatrix();
+    return one;
+  });
   return () => {
-    for (const m of meshes) m.dispose();
+    for (const m of merged) m.dispose();
     for (const remove of removers) remove();
   };
 }

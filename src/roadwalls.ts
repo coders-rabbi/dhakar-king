@@ -54,6 +54,9 @@ function findRuns(x0: number, z0: number, size: number, buildings: Building[]) {
   const roads = roadsIn(x0, z0, x0 + size, z0 + size, 20);
   const all = buildings.map(boxOf).filter(q => q.x1 > x0 - 30 && q.x0 < x0 + size + 30 && q.z1 > z0 - 30 && q.z0 < z0 + size + 30);
   const inTile = (p: P) => p.x >= x0 && p.x < x0 + size && p.z >= z0 && p.z < z0 + size;
+  // এই টাইলের কাছের এলাকা-বিন্দুগুলোই যথেষ্ট (প্রতি ২ মি-এ সব বিন্দু মাপা ধীর)
+  const local = places.filter(q => Math.hypot(Math.max(x0 - q.x, 0, q.x - x0 - size), Math.max(z0 - q.z, 0, q.z - z0 - size)) < radius);
+  const inArea = (p: P) => local.some(q => Math.hypot(q.x - p.x, q.z - p.z) < radius);
   const runs: Run[] = [];
   for (const r of roads) {
     if (!KINDS.has(r.kind)) continue;
@@ -69,7 +72,7 @@ function findRuns(x0: number, z0: number, size: number, buildings: Building[]) {
       const free = (s: number) => {
         const t = s / r.len;
         const p = onRoad(r, t, side * off);
-        if (!inTile(p) || !inBounds(p, 2) || !inMirpur(p)) return false;
+        if (!inTile(p) || !inBounds(p, 2) || !inArea(p)) return false;
         // অন্য রাস্তার মুখ খোলা থাকে; ফুটপাত-গলির ওপরেও নয়
         for (let i = 0; i < others.length; i++) if (segDist(p, others[i]) < gaps[i]) return false;
         // রাস্তা আর দেয়ালের মাঝে বা দেয়ালের গায়ে বিল্ডিং থাকলে নয়

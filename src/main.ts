@@ -10,7 +10,8 @@ import { buildTraffic, updateTraffic, vehicles } from "./traffic";
 import { buildPedestrians, hitPedestrians, updatePedestrians } from "./pedestrians";
 import { ranRedLight, updateSignals } from "./signals";
 import { updateZebras } from "./zebras";
-import { bikeLean, bump, createBikeBody, drive, gasPressed, me, placeBike } from "./player";
+import { bikeLean, bump, createBikeBody, drive, gasPressed, me, onBike, placeBike } from "./player";
+import { parkedBike, updateWalk } from "./walk";
 import { initPhysics } from "./physics";
 import { copPosition, updatePolice, violate, wanted } from "./police";
 import { thud, updateEngine, updateSounds } from "./sound";
@@ -20,6 +21,7 @@ import { updateLighting } from "./lighting";
 import { updateMinimap } from "./minimap";
 import { bigMapOpen } from "./bigmap";
 import { pathTo } from "./roadGraph";
+import { checkPinArrived, pin, pinName } from "./pin";
 import type { P } from "./config";
 import { riding, ridersNear, target, targetName, updatePassenger } from "./passenger";
 import { follow } from "./camera";
@@ -45,6 +47,7 @@ addEventListener("resize", () => engine.resize());
 
 let money = 0, clock = 0;
 let route: P[] = [], routeWait = 0, routeFor: P | null = null;
+let pinNow = false; // পিনের গন্তব্যে যাচ্ছি কিনা, পথ আঁকার রং ঠিক করতে
 // একবার বলার পর দূরে না যাওয়া পর্যন্ত আবার বলে না
 let nearCircle = false, nearStop = false;
 
@@ -60,17 +63,21 @@ function update(dt: number) {
 
   updateTiles(me);
   const from = { x: me.x, z: me.z };
-  const { turn } = drive(dt);
-  if (hitPedestrians(from)) {
+  // বাইক থেকে নামা থাকলে হাঁটা (walk.ts): তখন ফিজিক্স চলে না, বাইক যেখানে রাখা সেখানেই থাকে
+  const mounted = onBike();
+  let turn = 0;
+  if (mounted) ({ turn } = drive(dt));
+  else updateWalk(dt);
+  if (mounted && hitPedestrians(from)) {
     thud(Math.abs(me.v));
     bump(0.8);
   }
 
   const kmh = Math.abs(me.v) * 3.6;
-  if (ranRedLight(from, me)) violate("লাল বাতি অমান্য");
+  if (mounted && ranRedLight(from, me)) violate("লাল বাতি অমান্য"); // হেঁটে রাস্তা পার হলে জরিমানা নেই
 
   money -= updatePolice(dt, clock, kmh);
-  const { distance, earned } = updatePassenger(dt, kmh);
+  const { distance, earned } = updatePassenger(dt, kmh, mounted);
   money += earned;
 
   const toCircle = Math.hypot(me.x, me.z); // ম্যাপের কেন্দ্র মিরপুর-১০ গোলচত্বর
@@ -83,21 +90,29 @@ function update(dt: number) {
     say("হলুদ আলোর কাছাকাছি দাঁড়ান");
   } else if (distance > 60) nearStop = false;
 
+  if (checkPinArrived(me)) say("গন্তব্যে পৌঁছে গেছেন! 📍", 4);
   const cop = wanted ? copPosition() : null;
   updateSounds(me, cop, vehicles.filter(v => v.type.model === "ambulance"), train);
-  updateEngine(kmh, gasPressed());
-  // যাত্রী বা গন্তব্য পর্যন্ত রাস্তা ধরে পথ, সেকেন্ডে একবার (লক্ষ্য বদলালে সাথে সাথে)
-  if ((routeWait -= dt) <= 0 || routeFor !== target) {
-    routeWait = 1;
-    routeFor = target;
-    route = target ? pathTo(me, target) : [];
+  updateEngine(mounted ? kmh : 0, mounted && gasPressed(), mounted); // নামলে ইঞ্জিন বন্ধ
+  // যাত্রী বা গন্তব্য পর্যন্ত রাস্তা ধরে পথ, সেকেন্ডে একবার (লক্ষ্য বদলালে সাথে সাথে); যাত্রী না থাকলে নিজের পিন
+  const goal = target ?? pin;
+  if ((routeWait -= dt) <= 0 || routeFor !== goal) {
+    routeFor = goal;
+    pinNow = !target && !!pin;
+    // পিন দূরে হতে পারে, তাই খোঁজার সীমা দূরত্ব অনুযায়ী; ভারী হলে পরের হিসাব দেরিতে
+    const limit = goal ? Math.min(30000, Math.hypot(goal.x - me.x, goal.z - me.z) * 2.2 + 800) : 0;
+    const t0 = performance.now();
+    route = goal ? pathTo(me, goal, pinNow ? limit : 3000) : [];
+    routeWait = pinNow ? 2.5 + (performance.now() - t0) / 1000 * 20 : 1;
   }
-  updateMinimap(dt, { me, target, riding, police: cop, clock, route, place: targetName, riders: ridersNear(1500) });
+  updateMinimap(dt, { me, target, riding, police: cop, clock, route, place: targetName, riders: ridersNear(1500), pin, pinRoute: pinNow, bike: parkedBike() });
 
   placeBike(dt, turn, kmh);
-  updateDash(dt, kmh, gasPressed(), turn, view() === "rider");
-  follow(dt, me.x, me.z, me.a, bikeLean());
-  updateHud(dt, { kmh, money, wanted, riding, distance, fps: engine.getFps(), place: riding ? targetName : null, rides: ridesOn() });
+  updateDash(dt, kmh, gasPressed(), turn, mounted && view() === "rider");
+  follow(dt, me.x, me.z, me.a, mounted ? bikeLean() : 0, !mounted);
+  const pinDistance = pin ? Math.hypot(pin.x - me.x, pin.z - me.z) : -1;
+  updateHud(dt, { kmh, money, wanted, riding, distance, fps: engine.getFps(), place: riding ? targetName : null, rides: ridesOn(),
+    pin: distance < 0 && pin ? { distance: pinDistance, name: pinName } : null });
 }
 
 // শুরুর জায়গার নাম: গোলচত্বরের কাছে হলে মিরপুর-১০, নইলে রাস্তার নাম

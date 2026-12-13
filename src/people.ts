@@ -4,7 +4,7 @@ import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import "@babylonjs/core/Meshes/instancedMesh";
-import { parts, type ModelName } from "./assets";
+import { instanceModel, type ModelName } from "./assets";
 import type { P } from "./config";
 import { firstHit } from "./physics";
 import { scene } from "./scene";
@@ -37,17 +37,18 @@ const LOOKS = [
 type Look = { frame: (typeof FRAMES)[string]; body: Mesh[]; thigh: Mesh[]; shin: Mesh[]; arm: Mesh[] };
 let looks: Look[] = [];
 
+// খেলোয়াড় নিজে (বাইক থেকে নামলে, walk.ts): চালকের মতো গাঢ় নীল জ্যাকেট, কালো প্যান্ট
+const PLAYER_LOOK = { body: "walker_body", personShirt: "#1f3f8f", pants: "#1d1d22", skin: "#b97f5b" } as const;
+let playerLook: Look | null = null;
+
+// প্রতিটা অংশের সব রং এক mesh-এ, তাই প্রতি অংশে একটাই কপি লাগে
+function buildLook({ body, ...colors }: (typeof LOOKS)[number] | typeof PLAYER_LOOK): Look {
+  const get = (name: ModelName) => [instanceModel(name, colors)];
+  return { frame: FRAMES[body], body: get(body), thigh: get("walker_thigh"), shin: get("walker_shin"), arm: get("walker_arm") };
+}
+
 function prepare() {
-  looks = LOOKS.map(({ body, ...colors }) => {
-    // প্রতিটা অংশের সব রং এক mesh-এ (multi-material), তাই প্রতি অংশে একটাই কপি লাগে
-    const get = (name: ModelName) => {
-      const meshes = parts(name, colors);
-      const one = meshes.length > 1 ? Mesh.MergeMeshes(meshes, true, true, undefined, false, true)! : meshes[0];
-      one.isVisible = false;
-      return [one];
-    };
-    return { frame: FRAMES[body], body: get(body), thigh: get("walker_thigh"), shin: get("walker_shin"), arm: get("walker_arm") };
-  });
+  looks = LOOKS.map(buildLook);
 }
 
 export type Person = {
@@ -67,10 +68,10 @@ const attach = (meshes: Mesh[], parent: TransformNode) => {
   for (const m of meshes) m.createInstance("walker").parent = parent;
 };
 
-// i দিয়ে পোশাক বাছাই; size = উচ্চতার গুণক
-export function makePerson(i: number, size = 1): Person {
+// i দিয়ে পোশাক বাছাই; size = উচ্চতার গুণক; player = খেলোয়াড় নিজে (আলাদা পোশাক)
+export function makePerson(i: number, size = 1, player = false): Person {
   if (!looks.length) prepare();
-  const look = looks[i % looks.length], f = look.frame;
+  const look = player ? (playerLook ??= buildLook(PLAYER_LOOK)) : looks[i % looks.length], f = look.frame;
   const root = new TransformNode("pedestrian", scene);
   root.scaling.setAll(size);
   const pelvis = node("pelvis", root);

@@ -221,7 +221,9 @@ export function buildStreetDetails(x0: number, z0: number, size: number, buildin
       const copy = from.createInstance(from.name);
       copy.position.set(p.x, 0, p.z);
       copy.rotation.y = p.a + (flip?.(p as Pole) ? Math.PI : 0);
+      copy.isPickable = false;
       copy.freezeWorldMatrix();
+      copy.doNotSyncBoundingInfo = true;
       meshes.push(copy);
     }
   };

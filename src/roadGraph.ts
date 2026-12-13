@@ -114,8 +114,9 @@ export function routeTo(goal: P, limit = 3000): Route {
 }
 
 // from থেকে goal পর্যন্ত রাস্তা ধরে সবচেয়ে ছোট পথের বিন্দুগুলো (ম্যাপে আঁকার জন্য)
-export function pathTo(from: P, goal: P): P[] {
-  const route = routeTo(goal), end = route.segment, dist = (n: number) => distOf(route, n);
+// limit: গন্তব্য থেকে এত মিটার পর্যন্ত রাস্তা খোঁজা (দূরের পিনের জন্য বাড়ানো)
+export function pathTo(from: P, goal: P, limit = 3000): P[] {
+  const route = routeTo(goal, limit), end = route.segment, dist = (n: number) => distOf(route, n);
   const start = segmentAt(from);
   const viaA = start.t * start.len + dist(start.a), viaB = (1 - start.t) * start.len + dist(start.b);
   if (!Number.isFinite(Math.min(viaA, viaB))) return [];

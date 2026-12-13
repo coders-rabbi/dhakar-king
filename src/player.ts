@@ -19,7 +19,11 @@ export const gasPressed = () => !!(keys.KeyW || keys.ArrowUp);
 export const bikeLean = () => (down ? 0 : lean); // পা নামানো অবস্থায় ক্যামেরা সোজা থাকে
 
 // x, z, a (দিক), v (সামনের গতি m/s) — ফিজিক্স বডি থেকে প্রতি step-এ পড়া হয়
+// বাইক থেকে নামলে (walk.ts) me = হাঁটা মানুষের জায়গা; বাইক যেখানে রাখা সেটা bikeSpot()
 export const me = { ...start, v: 0 };
+
+let mounted = true;
+export const onBike = () => mounted;
 
 const bike = bikeModel();
 const plate = plateMaster("bike")!; // পেছনের নম্বর প্লেট
@@ -47,6 +51,19 @@ export function createBikeBody() {
   body.shape = shape;
   // x ও z অক্ষে inertia 0 মানে বাইক উল্টে পড়বে না, শুধু ডানে-বামে ঘোরে
   body.setMassProperties({ mass: 180, centerOfMass: new Vector3(0, 0.45, 0), inertia: new Vector3(0, 60, 0) });
+}
+
+// বাইকের নিজের জায়গা ও দিক (ফিজিক্স বডি থেকে)
+export function bikeSpot() {
+  const node = body.transformNode, q = node.rotationQuaternion!;
+  return { x: node.position.x, z: node.position.z, a: 2 * Math.atan2(q.y, q.w) };
+}
+
+// বাইকে ওঠা/নামা; উঠলে me আবার বাইকের জায়গা
+export function setMounted(on: boolean) {
+  mounted = on;
+  stopBike();
+  if (on) Object.assign(me, bikeSpot(), { v: 0 });
 }
 
 export function stopBike() {
@@ -111,7 +128,19 @@ export function drive(dt: number) {
   return { turn, crashed };
 }
 
+const STAND_LEAN = 0.14; // কেউ না থাকলে বাইক স্ট্যান্ডে বাঁ দিকে হেলে দাঁড়ায়
+
 export function placeBike(dt: number, turn: number, kmh: number) {
+  if (!mounted) {
+    // চালক নেমে গেছে: বাইক যেখানে রাখা সেখানে, খালি, স্ট্যান্ডে
+    const spot = bikeSpot();
+    footDown(bike, true, false, true);
+    lean += (STAND_LEAN - lean) * Math.min(1, dt * 6);
+    bike.position.set(spot.x, body.transformNode.position.y, spot.z);
+    bike.rotation.y = spot.a;
+    bike.rotation.z = lean;
+    return;
+  }
   const gas = keys.KeyW || keys.ArrowUp;
   if (kmh < 1.5 && !gas) down = true;
   else if (kmh > 4 || gas) down = false;

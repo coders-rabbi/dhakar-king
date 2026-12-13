@@ -55,6 +55,8 @@ class Geo {
   private nor: number[] = [];
   private idx: number[] = [];
   private uv: number[] = []; // হয় সব বিন্দুর, নয়তো কারো না (তখন uvMeters থেকে)
+  private col: number[] = [];
+  color?: Color3; // দিলে এরপরের সব বিন্দুর রং (অনেক রঙের বিল্ডিং এক mesh-এ, এক material-এ)
 
   // উত্তল বা তিনকোনা করে দেওয়া সমতল; সবার একই normal
   add(points: V[], normal: V, tris?: number[], uv?: [number, number][]) {
@@ -63,6 +65,7 @@ class Geo {
       this.pos.push(...p);
       this.nor.push(...normal);
       if (uv) this.uv.push(...uv[i]);
+      if (this.color) this.col.push(this.color.r, this.color.g, this.color.b, 1);
     });
     if (tris) for (const i of tris) this.idx.push(base + i);
     else for (let i = 2; i < points.length; i++) this.idx.push(base, base + i - 1, base + i);
@@ -76,6 +79,7 @@ class Geo {
     data.positions = this.pos;
     data.normals = this.nor;
     data.indices = this.idx;
+    if (this.col.length === (this.pos.length / 3) * 4) data.colors = this.col;
     if (this.uv.length === (this.pos.length / 3) * 2) data.uvs = this.uv;
     else if (uvMeters) {
       const uv: number[] = [];
@@ -136,14 +140,21 @@ function buildingMat(key: string, make: (m: StandardMaterial) => void) {
   }
   return m;
 }
-const facadeMat = (hex: string) => buildingMat("facade" + hex, m => {
+// সব রঙের দেয়াল এক material-এ, রং বিন্দুর রঙে (vertex color): টাইলপ্রতি এক mesh, কম draw call
+const facadeMat = () => buildingMat("facade", m => {
   const tex = facade();
   m.diffuseTexture = tex.color;
   m.bumpTexture = tex.bump;
   m.bumpTexture.level = 0.45;
-  // টেক্সচারের দেয়াল প্রায় সাদা (০.৮৮), তাই রং একটু উজ্জ্বল করে আগের মতো
-  m.diffuseColor = Color3.FromHexString(hex).scale(1.12);
+  m.diffuseColor = Color3.White();
 });
+// টেক্সচারের দেয়াল প্রায় সাদা (০.৮৮), তাই রং একটু উজ্জ্বল করে আগের মতো
+const wallColors = new Map<string, Color3>();
+const wallColor = (hex: string) => {
+  let c = wallColors.get(hex);
+  if (!c) wallColors.set(hex, (c = Color3.FromHexString(hex).scale(1.12)));
+  return c;
+};
 const towerMat = () => buildingMat("towerGlass", m => {
   const tex = towerGlass();
   m.diffuseTexture = tex.color;
@@ -210,16 +221,16 @@ function boxOn(walls: Geo, top: Geo, cx: number, cz: number, half: number, ex: n
 // এক টাইলের বিল্ডিং; ফেরত দেওয়া ফাংশন সব মুছে দেয়
 export function buildBuildings(buildings: Building[]) {
   const colors = ["#c9b29b", "#a8b5c2", "#d6c3a1", "#b5654a", "#8f9e8b", "#cfcfcf"];
-  const bodies = colors.map(() => new Geo());
-  const special = Object.fromEntries(Object.keys(KIND_COLORS).map(k => [k, new Geo()]));
+  const walls = new Geo(); // সাধারণ ও বিশেষ ধরনের সব বিল্ডিংয়ের দেয়াল, রং বিন্দুতে
   const towers = new Geo(), roofs = new Geo(), tanks = new Geo(), collider = new Geo(), shops = new Geo(), signs = new Geo();
 
   buildings.forEach(([height, pts, , kind]) => {
     // জায়গা থেকে রং ও জানালার ধাঁচ, তাই আবার লোড হলেও একই থাকে
     const hash = Math.abs(Math.round(pts[0][0] * 7 + pts[0][1] * 13));
-    const own = kind ? special[kind] : undefined;
+    const own = kind && KIND_COLORS[kind] ? KIND_COLORS[kind] : undefined;
     const tower = height >= TOWER_H && !own;
-    const geo = tower ? towers : own ?? bodies[hash % colors.length];
+    const geo = tower ? towers : walls;
+    walls.color = wallColor(own ?? colors[hash % colors.length]);
     // ঘড়ির উল্টো ক্রমে হলে (dz, -dx) বাইরের দিক
     const area = pts.reduce((s, [x, z], i) => {
       const [x2, z2] = pts[(i + 1) % pts.length];
@@ -288,8 +299,7 @@ export function buildBuildings(buildings: Building[]) {
   });
 
   const meshes = [
-    ...bodies.map((g, i) => g.mesh("buildings" + i, undefined, undefined, facadeMat(colors[i]))),
-    ...Object.entries(special).map(([kind, g]) => g.mesh(kind, undefined, undefined, facadeMat(KIND_COLORS[kind]))),
+    walls.mesh("buildings", undefined, undefined, facadeMat()),
     towers.mesh("towers", undefined, undefined, towerMat()),
     roofs.mesh("roofs", undefined, ROOF_M, roofMat()),
     tanks.mesh("waterTanks", undefined, undefined, tankMat()),

@@ -1,10 +1,10 @@
 // রাস্তার ধারের গাছ ও ল্যাম্পপোস্ট: instancing + LOD
 import "@babylonjs/core/Meshes/instancedMesh";
 import type { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { parts, type ModelName } from "./assets";
+import { instanceModel, type ModelName } from "./assets";
 import type { P } from "./config";
-import { inBounds, nearestRoad, onRoad, roadsIn, type Building } from "./map";
-import { staticBox } from "./physics";
+import { inBounds, nearestRoad, onRoad, roadsIn, type Building, type Road } from "./map";
+import { staticPosts } from "./physics";
 import { nearLandmark } from "./landmarks";
 import { nearDetail } from "./details";
 import { nearCompound } from "./compounds";
@@ -19,14 +19,11 @@ export type Spot = P & { a: number; s: number; k?: number; y?: number }; // k = 
 // মূল mesh একবারই বানানো; দূরত্ব অনুযায়ী LOD প্রতিটা কপির জন্য আলাদা
 // near/far: এর বেশি দূরে সরল মডেল / কিছুই না (ছোট জিনিসে কম)
 export function masters(high: ModelName, low: ModelName, near = NEAR, far = FAR) {
-  const simple = parts(low);
-  return parts(high).map(master => {
-    const simpleOf = simple.find(m => m.material === master.material) ?? null; // lamp_low-তে আলোর অংশ নেই
-    master.addLODLevel(near, simpleOf);
-    master.addLODLevel(far, null);
-    master.isVisible = false;
-    return master;
-  });
+  // মডেলের সব অংশ এক mesh-এ, রং বিন্দুতে (assets.ts-এর instanceModel), যাতে প্রতি গাছ/ঝোপে একটাই instance আর কম material
+  const master = instanceModel(high), simple = instanceModel(low);
+  master.addLODLevel(near, simple);
+  master.addLODLevel(far, null);
+  return [master];
 }
 
 // গাছ তিন রকম: ছড়ানো ছায়াগাছ, লম্বা ডিম্বাকার গাছ, নারকেল গাছ; share = কত ভাগ, size = মাপের সীমা (ছোট রাস্তায় ছায়াগাছ ছোট)
@@ -43,12 +40,35 @@ export const scatter = (from: Mesh[], spots: Spot[]) => from.flatMap(master => s
   copy.position.set(p.x, p.y ?? 0, p.z);
   copy.rotation.y = p.a;
   copy.scaling.setAll(p.s);
+  copy.isPickable = false;
   copy.freezeWorldMatrix();
+  copy.doNotSyncBoundingInfo = true; // নড়ে না, প্রতি ফ্রেমে বাক্স হিসাব লাগে না
   return copy;
 }));
 
+// বিল্ডিংয়ের চারকোনা সীমা একবার হিসাব করে রাখা, যাতে দূরের বিল্ডিং দেয়াল না মেপেই বাদ যায়
+const boxes = new WeakMap<object, number[]>();
+function bounds(pts: [number, number][]) {
+  let b = boxes.get(pts);
+  if (!b) {
+    b = [Infinity, Infinity, -Infinity, -Infinity];
+    for (const [x, z] of pts) b = [Math.min(b[0], x), Math.min(b[1], z), Math.max(b[2], x), Math.max(b[3], z)];
+    boxes.set(pts, b);
+  }
+  return b;
+}
+
+// p থেকে রাস্তার কিনারা gap মিটারের বেশি দূরে কিনা (দূরের রাস্তা আগেই বাদ, মাপা ধীর)
+export function clearOf(r: Road, p: P, gap: number) {
+  const m = r.w / 2 + gap;
+  if (p.x < Math.min(r.ax, r.bx) - m || p.x > Math.max(r.ax, r.bx) + m || p.z < Math.min(r.az, r.bz) - m || p.z > Math.max(r.az, r.bz) + m) return true;
+  return nearestRoad(p, [r]).distance > m;
+}
+
 export function insideBuilding(buildings: Building[], p: P, margin: number) {
   return buildings.some(([, pts]) => {
+    const [bx0, bz0, bx1, bz1] = bounds(pts);
+    if (p.x < bx0 - margin || p.x > bx1 + margin || p.z < bz0 - margin || p.z > bz1 + margin) return false;
     let inside = false;
     for (let i = 0, j = pts.length - 1; i < pts.length; j = i++) {
       const [ax, az] = pts[i], [bx, bz] = pts[j];
@@ -63,7 +83,7 @@ export function insideBuilding(buildings: Building[], p: P, margin: number) {
 
 // এক টাইলের (x0,z0 থেকে size মিটার) গাছ ও ল্যাম্পপোস্ট
 export function buildProps(x0: number, z0: number, size: number, buildings: Building[]) {
-  const trees: Spot[] = [], lamps: Spot[] = [], colliders: (() => void)[] = [];
+  const trees: Spot[] = [], lamps: Spot[] = [];
   const roads = roadsIn(x0, z0, x0 + size, z0 + size);
   // দূরের বিল্ডিং বাদ, নইলে প্রতিটা জায়গা যাচাই ধীর হয়
   buildings = buildings.filter(([, [[x, z]]]) => x > x0 - 60 && x < x0 + size + 60 && z > z0 - 60 && z < z0 + size + 60);
@@ -73,8 +93,9 @@ export function buildProps(x0: number, z0: number, size: number, buildings: Buil
   // কোনো রাস্তা, বিল্ডিং, সিগন্যাল বা অন্য গাছের ওপরে নয়
   const free = (p: P, gap: number) =>
     inBounds(p, 2) &&
-    roads.every(r => nearestRoad(p, [r]).distance > r.w / 2 + 0.5) &&
-    ![...trees, ...lamps].some(q => Math.hypot(q.x - p.x, q.z - p.z) < gap) &&
+    roads.every(r => clearOf(r, p, 0.5)) &&
+    !trees.some(q => Math.hypot(q.x - p.x, q.z - p.z) < gap) &&
+    !lamps.some(q => Math.hypot(q.x - p.x, q.z - p.z) < gap) &&
     !signalsNear(p, 10).length &&
     !insideBuilding(buildings, p, 0.8) &&
     !nearLandmark(p) &&
@@ -99,7 +120,6 @@ export function buildProps(x0: number, z0: number, size: number, buildings: Buil
           const [lo, hi] = BIG.test(r.kind) ? TREE_KINDS[k].size : TREE_KINDS[k].small;
           trees.push({ ...p, a: rnd() * Math.PI * 2, s: lo + rnd() * (hi - lo), k });
         }
-        colliders.push(staticBox(0.35, 3, 0.35, p.x, 1.5, p.z));
       }
     }
   }
@@ -108,8 +128,9 @@ export function buildProps(x0: number, z0: number, size: number, buildings: Buil
     ...TREE_KINDS.flatMap((kind, k) => scatter(kind.masters, trees.filter(t => t.k === k))),
     ...scatter(lampMasters, lamps),
   ];
+  const removeColliders = staticPosts([...trees, ...lamps], 0.35, 3); // সব গাছ-ল্যাম্পের ধাক্কা এক mesh-এ
   return () => {
     for (const c of copies) c.dispose();
-    for (const remove of colliders) remove();
+    removeColliders();
   };
 }

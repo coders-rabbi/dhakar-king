@@ -4,7 +4,6 @@ import { DynamicTexture } from "@babylonjs/core/Materials/Textures/dynamicTextur
 import { Texture } from "@babylonjs/core/Materials/Textures/texture";
 import { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
-import { CreateBox } from "@babylonjs/core/Meshes/Builders/boxBuilder";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import type { P } from "./config";
 import { nearestRoad, roadsIn, type Road } from "./map";
@@ -15,6 +14,7 @@ import { onZebra } from "./zebras";
 import { staticMesh } from "./physics";
 import { mat, scene } from "./scene";
 import { masters, scatter, type Spot } from "./props";
+import { Solid } from "./solid";
 
 // ডিভাইডারের মাথায় ঝোপ (প্রতি টুকরোয় একটা, কিছু ফাঁক; চারটার একটা গোলাপি ফুলের); বিলবোর্ডের খুঁটি ও মেট্রোর পিলারের কাছে নয়
 const BUSHES = [masters("bush", "bush_low", 30, 160), masters("bush_flower", "bush_flower_low", 30, 160)];
@@ -29,15 +29,17 @@ const NO_BOARD: P[] = [
   { x: 1250.7, z: -654.9 }, // মিরপুর রোড-১৪: "আমরা সবাই হাদি হবো" ব্যানারের সামনের "হেলমেট পরুন"
 ];
 
-// এই জায়গাগুলোর ১০ মি-এর মধ্যের বিলবোর্ডে লেখার বদলে ছবি (public/-এর ভেতরে; ব্যবহারকারীর দেওয়া); aspect = চওড়া/উঁচু
+// এই জায়গাগুলোর ১০ মি-এর মধ্যের বিলবোর্ডে লেখার বদলে ছবি (public/-এর ভেতরে; ব্যবহারকারীর দেওয়া); aspect = চওড়া/উঁচু; height = ফলকের উচ্চতা (না দিলে IMAGE_H)
 const DEC1 = { image: "ads/16-december-1.jpg", aspect: 512 / 385 }, DEC2 = { image: "ads/16-december-2.jpg", aspect: 768 / 429 };
-const IMAGE_BOARDS: (P & { image: string; aspect: number })[] = [
+const IMAGE_BOARDS: (P & { image: string; aspect: number; height?: number })[] = [
   // মিরপুর রোড-১৪: কাফরুল থানা থেকে ১ নম্বর বিল্ডিং পর্যন্ত, ১৬ ডিসেম্বর বিজয় দিবস
   { x: 1300.9, z: -690.1, ...DEC2 },
   { x: 1212.6, z: -623.0, ...DEC1 },
   { x: 1165.8, z: -582.1, ...DEC2 },
   { x: 1120.1, z: -541.3, ...DEC1 },
   { x: 1075.0, z: -501.0, ...DEC2 },
+  // মিরপুর-১৪ ("চা ঘর"-এর জায়গায়): লম্বা বিজয় দিবসের পোস্টার
+  { x: 1864.2, z: -945.8, image: "ads/16-december-3.jpg", aspect: 864 / 1152, height: 4 },
 ];
 const IMAGE_H = 2; // m: ছবির বিলবোর্ডের উচ্চতা (চওড়া ছবির অনুপাতে)
 
@@ -150,12 +152,13 @@ function imageMat(file: string) {
   return m;
 }
 
-const merged = (list: Mesh[]) => (list.length ? Mesh.MergeMeshes(list, true, true) : null);
-
-function block(p: Piece, w: number, h: number, d: number, y: number) {
-  const m = CreateBox("median", { width: w, height: h, depth: d }, scene);
-  m.position.set(p.x, y, p.z);
-  m.rotation.y = p.a;
+// অনেকগুলো বাক্স (প্রতি জায়গায় একটা, p.a দিকে d লম্বা, মাঝ y উঁচুতে) সরাসরি এক mesh-এ লেখা:
+// আলাদা বাক্স বানিয়ে জোড়া দেওয়া (MergeMeshes) টাইল লোডে খেলা আটকে দিত
+function blocks(list: Piece[], w: number, h: number, d: number, y: number, hex: string) {
+  const solid = new Solid();
+  for (const p of list) solid.box(p.x, y, p.z, Math.sin(p.a), Math.cos(p.a), w, h, d);
+  const m = solid.mesh("median", mat(hex));
+  if (m) m.isPickable = false;
   return m;
 }
 
@@ -167,14 +170,11 @@ export function buildMedian(x0: number, z0: number, size: number) {
 
   // হলুদ-কালো পালা করে; জায়গা থেকে রং, তাই আবার লোড হলেও একই
   const odd = (p: Piece) => Math.abs(Math.floor((p.x * Math.sin(p.a) + p.z * Math.cos(p.a)) / STEP)) % 2 === 1;
-  const strips = [false, true].map(dark => {
-    const m = merged(mine.filter(p => odd(p) === dark).map(p => block(p, 0.6, 0.5, STEP + 0.05, 0.25)));
-    if (m) m.material = mat(dark ? "#1c1c1c" : "#f4b400");
-    return m;
-  });
-  const posts: Mesh[] = [];
+  const strips = [false, true].map(dark =>
+    blocks(mine.filter(p => odd(p) === dark), 0.6, 0.5, STEP + 0.05, 0.25, dark ? "#1c1c1c" : "#f4b400"));
+  const posts: Piece[] = [];
   const planes: Mesh[] = [];
-  const wall = merged(mine.map(p => block(p, 0.6, 1, STEP + 0.05, 0.5)));
+  const wall = blocks(mine, 0.6, 1, STEP + 0.05, 0.5, "#000000");
   let removeWall = () => {};
   if (wall) {
     wall.isVisible = false;
@@ -183,10 +183,11 @@ export function buildMedian(x0: number, z0: number, size: number) {
 
   for (const p of boards.filter(inside)) {
     const fx = Math.sin(p.a), fz = Math.cos(p.a);
-    posts.push(block(p, 0.3, 4.8, 0.3, 2.4));
+    posts.push(p);
     const i = Math.abs(Math.round(p.x + p.z)) % ADS.length;
     const pic = IMAGE_BOARDS.find(q => Math.hypot(q.x - p.x, q.z - p.z) < 10);
-    const [w, h] = pic ? [IMAGE_H * pic.aspect, IMAGE_H] : [3.6, 1.8];
+    const tall = pic?.height ?? IMAGE_H;
+    const [w, h] = pic ? [tall * pic.aspect, tall] : [3.6, 1.8];
     // দুই দিকের গাড়ির জন্য দুই ফলক (এক ফলকে পেছন থেকে লেখা উল্টো দেখায়)
     for (const face of [1, -1]) {
       const plane = CreatePlane("medianAd", { width: w, height: h }, scene);
@@ -196,8 +197,7 @@ export function buildMedian(x0: number, z0: number, size: number) {
       planes.push(plane);
     }
   }
-  const post = merged(posts);
-  if (post) post.material = mat("#555555");
+  const post = blocks(posts, 0.3, 4.8, 0.3, 2.4, "#555555");
 
   // ঝোপ: জায়গা থেকে হিসাব, তাই আবার লোড হলেও একই
   const hash = (p: P) => Math.abs(Math.round(p.x * 7.31 + p.z * 3.17)) % 100;
@@ -206,8 +206,7 @@ export function buildMedian(x0: number, z0: number, size: number) {
   const bushes: Spot[] = green.map(p => ({ ...p, y: MEDIAN_H, a: p.a + (hash(p) % 2) * Math.PI, s: 0.9 + (hash(p) % 20) / 100, k: hash(p) % 4 === 0 ? 1 : 0 }));
   const plants = BUSHES.flatMap((m, k) => scatter(m, bushes.filter(b => b.k === k)));
   // ঝোপের নিচে মাটি
-  const soil = merged(green.map(p => block(p, 0.5, 0.04, STEP + 0.05, MEDIAN_H + 0.01)));
-  if (soil) soil.material = mat("#4a3826");
+  const soil = blocks(green, 0.5, 0.04, STEP + 0.05, MEDIAN_H + 0.01, "#4a3826");
 
   return () => {
     for (const m of [...strips, post, soil, ...planes, ...plants]) m?.dispose();

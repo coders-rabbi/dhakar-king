@@ -13,6 +13,10 @@ scene.fogMode = Scene.FOGMODE_LINEAR;
 scene.fogColor = new Color3(0.62, 0.78, 0.92);
 scene.fogStart = 120;
 scene.fogEnd = 330;
+// খেলায় মাউস দিয়ে ৩ডি জিনিস বাছা হয় না; নইলে মাউস নড়লেই হাজার হাজার mesh পরীক্ষা হয়
+scene.skipPointerMovePicking = true;
+scene.skipPointerDownPicking = true;
+scene.skipPointerUpPicking = true;
 // আলো, ছায়া ও আকাশ: lighting.ts
 
 const mats: Record<string, StandardMaterial> = {};

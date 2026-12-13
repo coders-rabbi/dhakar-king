@@ -9,7 +9,8 @@ import "@babylonjs/core/Physics/joinedPhysicsEngineComponent"; // scene.enablePh
 import "@babylonjs/core/Physics/v2/physicsEngineComponent";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh as MeshClass, type Mesh } from "@babylonjs/core/Meshes/mesh";
+import { VertexData } from "@babylonjs/core/Meshes/mesh.vertexData";
 import { scene } from "./scene";
 
 // এই membership-এর shape-এ ray (ক্যামেরা, পুলিশের দৃষ্টি) লাগে না
@@ -49,6 +50,30 @@ export function staticMesh(mesh: Mesh) {
     shape.dispose();
     mesh.dispose();
   };
+}
+
+// অনেকগুলো একই মাপের খাড়া খুঁটি (গাছ, বিদ্যুতের খুঁটি) এক অনড় mesh-এ: প্রতিটার আলাদা body বানানো ধীর
+export function staticPosts(points: { x: number; z: number }[], w: number, h: number) {
+  if (!points.length) return () => {};
+  const pos: number[] = [], idx: number[] = [], r = w / 2;
+  for (const p of points) {
+    const n = pos.length / 3;
+    for (const y of [0, h]) for (const [dx, dz] of [[-r, -r], [r, -r], [r, r], [-r, r]]) pos.push(p.x + dx, y, p.z + dz);
+    for (let i = 0; i < 4; i++) {
+      const j = (i + 1) % 4;
+      idx.push(n + i, n + j, n + 4 + j, n + i, n + 4 + j, n + 4 + i);
+    }
+    idx.push(n + 4, n + 5, n + 6, n + 4, n + 6, n + 7);
+  }
+  const mesh = new MeshClass("postsCollider", scene);
+  const data = new VertexData();
+  data.positions = pos;
+  data.indices = idx;
+  data.applyToMesh(mesh);
+  mesh.isVisible = false;
+  mesh.isPickable = false;
+  mesh.freezeWorldMatrix();
+  return staticMesh(mesh);
 }
 
 // from থেকে to-এর পথে প্রথম বাধার বিন্দু, না থাকলে null

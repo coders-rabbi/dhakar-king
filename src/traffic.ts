@@ -6,9 +6,9 @@ import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { Color3 } from "@babylonjs/core/Maths/math.color";
 import type { StandardMaterial } from "@babylonjs/core/Materials/standardMaterial";
-import type { Mesh } from "@babylonjs/core/Meshes/mesh";
+import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import "@babylonjs/core/Meshes/instancedMesh";
-import { parts, type ModelName } from "./assets";
+import { instanceModel, type ModelName } from "./assets";
 import { plateMaster } from "./plates";
 import type { P } from "./config";
 import { nodes, nodesNear, type Link } from "./roadGraph";
@@ -91,9 +91,8 @@ function respawn(v: Vehicle) {
 export function buildTraffic() {
   for (const type of TYPES) {
     const variants: Mesh[][] = type.colors.map(hex => {
-      const masters = parts(type.model, hex ? { [type.paint]: hex } : {});
-      for (const m of masters) m.isVisible = false;
-      return masters;
+      // সব অংশ এক mesh-এ, রং বিন্দুতে (assets.ts-এর instanceModel): প্রতি গাড়িতে একটাই instance, কম material
+      return [instanceModel(type.model, hex ? { [type.paint]: hex } : {})];
     });
     const plate = plateMaster(type.model);
     const [w, h, d] = type.size;

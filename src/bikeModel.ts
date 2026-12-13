@@ -13,10 +13,11 @@ export function bikeModel(recolor: Record<string, string> = {}) {
 }
 
 // থেমে থাকলে চালক বাম পা মাটিতে নামায়; hidden = চালক না দেখানো (চালকের চোখে ভিউ), তখন শুধু হ্যান্ডেলে হাত
-export function footDown(root: TransformNode, down: boolean, hidden = false) {
+// empty = বাইকে কেউ নেই (চালক নেমে হাঁটছে)
+export function footDown(root: TransformNode, down: boolean, hidden = false, empty = false) {
   for (const part of root.getChildren()) {
-    if (part.name === "rider") part.setEnabled(!down && !hidden);
-    if (part.name === "rider_stop") part.setEnabled(down && !hidden);
-    if (part.name === "rider_hands") part.setEnabled(hidden);
+    if (part.name === "rider") part.setEnabled(!empty && !down && !hidden);
+    if (part.name === "rider_stop") part.setEnabled(!empty && down && !hidden);
+    if (part.name === "rider_hands") part.setEnabled(!empty && hidden);
   }
 }

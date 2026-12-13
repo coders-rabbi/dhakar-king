@@ -1,11 +1,12 @@
 // ডানে ওপরে গোল মিনি ম্যাপ: বাইকের সামনের দিক সব সময় ওপরে, চারপাশ ঘোরে
 // শুধু বাইকের আশপাশের রাস্তা একটা ছবিতে আঁকা থাকে, দূরে গেলে আবার আঁকা হয়
-// হলুদ = যাত্রী (ছোট বিন্দু = অপেক্ষমাণ, বড় = অনুরোধ নেওয়া যাত্রী), সবুজ = গন্তব্য, লাল-নীল = পুলিশ; ম্যাপের বাইরে হলে কিনারায় দেখায়
+// লাল তীর = নিজে, সাদা বিন্দু = হেঁটে চলার সময় রাখা বাইক, লাল বিন্দু ও নীল পথ = নিজের পিন করা গন্তব্য, হলুদ = যাত্রী (ছোট বিন্দু = অপেক্ষমাণ, বড় = অনুরোধ নেওয়া যাত্রী), সবুজ = গন্তব্য, লাল-নীল = পুলিশ; ম্যাপের বাইরে হলে কিনারায় দেখায়
 // ক্লিক করলে নামসহ বড় ম্যাপ খোলে (bigmap.ts)
 import type { P } from "./config";
 import { $ } from "./dom";
 import { openBigMap, type Marks } from "./bigmap";
 import { metro, roadsIn, type Road } from "./map";
+import { PIN_COLOR, PIN_ROUTE } from "./pin";
 
 const SCALE = 0.6; // পিক্সেল প্রতি মিটার (বাড়ালে বেশি কাছ থেকে দেখায়)
 const SPAN = 1200; // m: বাইকের চারপাশের এতটুকু এলাকার রাস্তা একটা ছবিতে, দূরে গেলে নতুন করে
@@ -75,7 +76,7 @@ export function updateMinimap(dt: number, m: Marks) {
   // যাত্রী বা গন্তব্য পর্যন্ত রাস্তা ধরে পথ
   if (m.route.length > 1) {
     view.lineJoin = view.lineCap = "round";
-    for (const [color, width] of [["#000000aa", 5.5], [m.riding ? "#00e676" : "#ffd600", 3]] as const) {
+    for (const [color, width] of [["#000000aa", 5.5], [m.pinRoute ? PIN_ROUTE : m.riding ? "#00e676" : "#ffd600", 3]] as const) {
       view.strokeStyle = color;
       view.lineWidth = width;
       view.beginPath();
@@ -112,6 +113,8 @@ export function updateMinimap(dt: number, m: Marks) {
     view.arc(dx, dy, 2.5, 0, Math.PI * 2);
     view.fill();
   }
+  if (m.bike) dot(m.bike, "#ffffff"); // হেঁটে চলার সময় রাখা বাইক
+  if (m.pin) dot(m.pin, PIN_COLOR);
   if (m.target) dot(m.target, m.riding ? "#00e676" : "#ffd600");
   if (m.police) dot(m.police, Math.floor(m.clock * 6) % 2 ? "#1565c0" : "#ff1744");
 
@@ -127,8 +130,8 @@ export function updateMinimap(dt: number, m: Marks) {
   view.fillText("উ", nx, ny);
   view.restore();
 
-  // মাঝে বাইক, মুখ ওপরের দিকে
-  view.fillStyle = "#ffffff";
+  // মাঝে বাইক (লাল তীর), মুখ ওপরের দিকে
+  view.fillStyle = "#ff1111";
   view.strokeStyle = "#000000";
   view.lineWidth = 1.5;
   view.beginPath();

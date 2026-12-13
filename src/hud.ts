@@ -10,7 +10,7 @@ export function say(t: string, seconds = 3) {
 }
 
 // place = গন্তব্যের রাস্তার নাম (জানা থাকলে)
-type Hud = { kmh: number; money: number; wanted: number; riding: boolean; distance: number; fps: number; place: string | null; rides: boolean };
+type Hud = { kmh: number; money: number; wanted: number; riding: boolean; distance: number; fps: number; place: string | null; rides: boolean; pin: { distance: number; name: string | null } | null };
 
 // একই লেখা বারবার বসালে ব্রাউজার অকারণে নতুন করে সাজায়, তাই বদলালে তবেই
 const shown: Record<string, string> = {};
@@ -27,12 +27,14 @@ export function updateHud(dt: number, h: Hud) {
   put("hSpeed", bn(Math.round(h.kmh)));
   $("hSpeedBar").style.width = `${Math.min(100, (h.kmh / TOP_SPEED) * 100)}%`;
   put("hMoney", bn(h.money));
-  put("hGoalLabel", h.riding ? "গন্তব্য:" : "যাত্রী:");
-  // distance -1 = এখনো কোনো অনুরোধ নেওয়া হয়নি
-  put("hDist", h.distance < 0 ? "—" : distance(h.distance));
-  put("hDistUnit", h.distance < 0 ? "" : h.distance >= 1000 ? "কিমি" : "মি");
-  put("hPlace", h.distance < 0 ? (h.rides ? "ফোনে অনুরোধের অপেক্ষায়" : "রাইড শেয়ার বন্ধ (⚙ সেটিং / R)") : h.place ?? "");
+  // distance -1 = এখনো কোনো অনুরোধ নেওয়া হয়নি; তখন নিজের পিন থাকলে সেটার দূরত্ব
+  const d = h.distance < 0 && h.pin ? h.pin.distance : h.distance;
+  put("hGoalLabel", h.distance < 0 && h.pin ? "📍 গন্তব্য:" : h.riding ? "গন্তব্য:" : "যাত্রী:");
+  put("hDist", d < 0 ? "—" : distance(d));
+  put("hDistUnit", d < 0 ? "" : d >= 1000 ? "কিমি" : "মি");
+  put("hPlace", h.distance < 0 && h.pin ? h.pin.name ?? "পিন করা জায়গা" : h.distance < 0 ? (h.rides ? "ফোনে অনুরোধের অপেক্ষায়" : "রাইড শেয়ার বন্ধ (⚙ সেটিং / R)") : h.place ?? "");
   $("hGoal").classList.toggle("riding", h.riding);
+  $("hGoal").classList.toggle("pin", h.distance < 0 && !!h.pin);
   put("hWanted", h.wanted ? "★".repeat(h.wanted) : "নেই");
   $("hWantedBox").classList.toggle("on", h.wanted > 0);
   put("hFps", bn(Math.round(h.fps)));

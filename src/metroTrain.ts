@@ -8,7 +8,7 @@ import "@babylonjs/core/Meshes/instancedMesh";
 import { CreatePlane } from "@babylonjs/core/Meshes/Builders/planeBuilder";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import type { P } from "./config";
-import { parts, type ModelName } from "./assets";
+import { instanceModel, type ModelName } from "./assets";
 import { LINE_LENGTH, METRO_Y, linePoint, stations } from "./metro";
 import { scene } from "./scene";
 
@@ -44,8 +44,7 @@ const masters = new Map<ModelName, Mesh>();
 function carOf(name: ModelName) {
   let master = masters.get(name);
   if (!master) {
-    master = Mesh.MergeMeshes(parts(name), true, true, undefined, false, true)!;
-    master.isVisible = false;
+    master = instanceModel(name); // রং বিন্দুতে, কম material (assets.ts)
     masters.set(name, master);
   }
   const car = new TransformNode(name, scene);

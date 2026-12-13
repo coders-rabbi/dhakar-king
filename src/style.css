@@ -23,7 +23,8 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 .bm-ctl{position:absolute;top:10px;right:10px;display:flex;flex-direction:column;gap:6px}
 .bm-ctl button{width:40px;height:40px;font-size:20px;border:0;border-radius:8px;background:#000b;color:#fff;cursor:pointer}
 .bm-ctl button:hover{background:#333d}
-#bmInfo{position:absolute;top:10px;left:50%;transform:translateX(-50%);max-width:calc(100% - 140px);background:#000c;padding:8px 14px;border-radius:8px;font-weight:600;text-align:center;pointer-events:none}#bmInfo:empty{display:none}
+#bmInfo{position:absolute;top:10px;left:50%;transform:translateX(-50%);max-width:calc(100% - 140px);background:#000c;padding:8px 10px 8px 14px;border-radius:8px;font-weight:600;display:flex;align-items:center;gap:12px}#bmInfo[hidden]{display:none}
+#bmPin{flex:none;border:0;border-radius:8px;background:#40c4ff;color:#00131c;font:inherit;font-weight:700;padding:8px 12px;cursor:pointer}#bmPin:hover{background:#80d8ff}#bmPin[hidden]{display:none}
 .bm-hint{position:absolute;left:10px;bottom:10px;max-width:calc(100% - 20px);font-size:12px;background:#000a;padding:6px 10px;border-radius:8px;pointer-events:none}
 @media (max-width:600px){.bm-box{width:calc(100% - 16px);height:calc(100% - 16px)}}
 @media (pointer:coarse){#pad{display:flex}#osm{bottom:80px}}
@@ -53,6 +54,7 @@ canvas{width:100%;height:100%;display:block;touch-action:none}
 .money .v{color:#69f0ae;font-weight:700;font-size:16px}
 .goal .dot{width:8px;height:8px;border-radius:50%;background:#ffd600;box-shadow:0 0 0 1.5px #000}
 .goal.riding .dot{background:#00e676}
+.goal.pin .dot{background:#ff1744}
 .hud-place{margin:-5px 14px 6px;font-size:11px;color:#c8f7d6;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .hud-place:empty{display:none}
 .wanted .v b{font-size:15px;color:#ffffffa6}
