@@ -13,6 +13,8 @@ let last: View | null = null;
 let tilt = 0; // ছবির হেলে থাকা, ধীরে ধীরে বদলায়
 
 let lastFoot = false;
+// টেলিপোর্টের পর ক্যামেরা ধীরে না গিয়ে সাথে সাথে নতুন জায়গায়
+export const snapCamera = () => (last = null);
 
 // lean = বাইকের হেলে পড়া (চালকের চোখে ভিউতে ছবিও একটু হেলে); foot = বাইক থেকে নেমে হাঁটছে (walk.ts)
 export function follow(dt: number, x: number, z: number, a: number, lean = 0, foot = false) {

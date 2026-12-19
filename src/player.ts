@@ -5,7 +5,7 @@ import { PhysicsShapeCapsule } from "@babylonjs/core/Physics/v2/physicsShape";
 import { Quaternion, Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { TransformNode } from "@babylonjs/core/Meshes/transformNode";
 import { start } from "./map";
-import { TOP_SPEED } from "./config";
+import { TOP_SPEED, type P } from "./config";
 import { bikeModel, footDown } from "./bikeModel";
 import { plateMaster } from "./plates";
 import { scene } from "./scene";
@@ -70,6 +70,20 @@ export function stopBike() {
   me.v = 0;
   body.setLinearVelocity(Vector3.Zero());
   body.setAngularVelocity(Vector3.Zero());
+}
+
+// বাইক সোজা অন্য জায়গায় বসানো (বড় ম্যাপে ডাবল ক্লিক, main.ts); চালক নেমে থাকলেও বাইক যায়
+export function moveBike(at: P, a: number) {
+  stopBike();
+  const node = body.transformNode;
+  node.position.set(at.x, 0, at.z);
+  node.rotationQuaternion = Quaternion.FromEulerAngles(0, a, 0);
+  body.disablePreStep = false; // পরের step-এ Havok-এর বডি node-এর নতুন জায়গায় যায়
+  step(1 / 60);
+  body.disablePreStep = true;
+  stopBike();
+  Object.assign(me, bikeSpot(), { v: 0 });
+  lost = 0;
 }
 
 // মানুষে ধাক্কা: বাইকের গতি একটু কমে

@@ -3,11 +3,14 @@ import { model } from "./assets";
 import { scene } from "./scene";
 
 // বাইক ও চালক (public/models/)
-export function bikeModel(recolor: Record<string, string> = {}) {
+// cop = পুলিশের চালক (cop, cop_stop মডেল); নইলে খেলোয়াড় মেয়ে রাইডার (rider, rider_stop)
+export function bikeModel(recolor: Record<string, string> = {}, cop = false) {
   const root = new TransformNode("bikeRoot", scene);
   model("bike", root, recolor);
-  model("rider", root, recolor);
-  model("rider_stop", root, recolor).setEnabled(false);
+  model(cop ? "cop" : "rider", root, recolor).name = "rider";
+  const stopped = model(cop ? "cop_stop" : "rider_stop", root, recolor);
+  stopped.name = "rider_stop";
+  stopped.setEnabled(false);
   model("rider_hands", root, recolor).setEnabled(false); // চালকের চোখে ভিউতে হ্যান্ডেল ধরা দুই হাত
   return root;
 }

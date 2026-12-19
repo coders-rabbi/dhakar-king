@@ -73,6 +73,11 @@ const open = (show: boolean) => {
 
 $("settingsBtn").onclick = () => open(panel.hidden !== false);
 $("setClose").onclick = () => open(false);
+// প্যানেলের বাইরে যেখানেই ক্লিক হোক, প্যানেল বন্ধ (⚙ বোতাম নিজেই খোলে-বন্ধ করে)
+addEventListener("pointerdown", e => {
+  const at = e.target as Node;
+  if (!panel.hidden && !panel.contains(at) && !$("settingsBtn").contains(at)) open(false);
+}, true);
 ridesBox.onchange = toggleRides;
 soundBox.onchange = toggleSound;
 shadowBox.onchange = () => {

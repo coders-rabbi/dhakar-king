@@ -58,9 +58,14 @@ function getOff() {
 function getOn() {
   const bike = bikeSpot(), d = Math.hypot(bike.x - me.x, bike.z - me.z);
   if (d > REACH) return say(`বাইক ${bn(Math.round(d))} মি দূরে, কাছে গিয়ে F চাপুন (মিনি ম্যাপে সাদা বিন্দু)`);
+  mount();
+  say("বাইকে উঠলেন");
+}
+
+// দূরত্ব না দেখে বাইকে বসানো (টেলিপোর্টে)
+export function mount() {
   setMounted(true);
   if (person) showPerson(person, false);
-  say("বাইকে উঠলেন");
 }
 
 addEventListener("keydown", e => {

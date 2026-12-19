@@ -431,6 +431,13 @@ const release = (e: PointerEvent) => {
 };
 canvas.addEventListener("pointerup", release);
 canvas.addEventListener("pointercancel", release);
+// ডাবল ক্লিক = টেলিপোর্ট; go() না পারলে (যেমন যাত্রী পিঠে) false দেয়, তখন ম্যাপ খোলা থাকে
+let go: ((p: P) => boolean) | null = null;
+export const onTeleport = (fn: (p: P) => boolean) => (go = fn);
+canvas.addEventListener("dblclick", e => {
+  const p = worldAt(e.offsetX, e.offsetY);
+  if (inBounds(p) && go?.(p)) close();
+});
 canvas.addEventListener("wheel", e => {
   e.preventDefault();
   zoom(Math.exp(-e.deltaY * 0.0015), e.offsetX, e.offsetY);

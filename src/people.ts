@@ -19,6 +19,7 @@ const FORWARD = -1; // rotation.x-এর এই চিহ্নে হাত-প
 const FRAMES: Record<string, { hipX: number; shoulderX: number; shoulderY: number }> = {
   walker_body: { hipX: 0.1, shoulderX: 0.245, shoulderY: 1.4 },
   walker_body2: { hipX: 0.09, shoulderX: 0.2, shoulderY: 1.38 },
+  player_body: { hipX: 0.09, shoulderX: 0.175, shoulderY: 1.38 },
 };
 
 // পোশাক ও গায়ের রং: personShirt = শার্ট/কামিজ, pants = প্যান্ট/সালোয়ার
@@ -37,14 +38,19 @@ const LOOKS = [
 type Look = { frame: (typeof FRAMES)[string]; body: Mesh[]; thigh: Mesh[]; shin: Mesh[]; arm: Mesh[] };
 let looks: Look[] = [];
 
-// খেলোয়াড় নিজে (বাইক থেকে নামলে, walk.ts): চালকের মতো গাঢ় নীল জ্যাকেট, কালো প্যান্ট
-const PLAYER_LOOK = { body: "walker_body", personShirt: "#1f3f8f", pants: "#1d1d22", skin: "#b97f5b" } as const;
+// খেলোয়াড় নিজে (বাইক থেকে নামলে, walk.ts): বাইকের চালকের মতো মেয়ে রাইডার (make-models.py-এর player_*)
+// বাঁ হাত হেলমেটসহ শরীরের মডেলেই, তাই আলাদা হাত শুধু ডানে
 let playerLook: Look | null = null;
 
 // প্রতিটা অংশের সব রং এক mesh-এ, তাই প্রতি অংশে একটাই কপি লাগে
-function buildLook({ body, ...colors }: (typeof LOOKS)[number] | typeof PLAYER_LOOK): Look {
+function buildLook({ body, ...colors }: (typeof LOOKS)[number]): Look {
   const get = (name: ModelName) => [instanceModel(name, colors)];
   return { frame: FRAMES[body], body: get(body), thigh: get("walker_thigh"), shin: get("walker_shin"), arm: get("walker_arm") };
+}
+
+function buildPlayerLook(): Look {
+  const get = (name: ModelName) => [instanceModel(name)];
+  return { frame: FRAMES.player_body, body: get("player_body"), thigh: get("player_thigh"), shin: get("player_shin"), arm: get("player_arm") };
 }
 
 function prepare() {
@@ -71,7 +77,7 @@ const attach = (meshes: Mesh[], parent: TransformNode) => {
 // i দিয়ে পোশাক বাছাই; size = উচ্চতার গুণক; player = খেলোয়াড় নিজে (আলাদা পোশাক)
 export function makePerson(i: number, size = 1, player = false): Person {
   if (!looks.length) prepare();
-  const look = player ? (playerLook ??= buildLook(PLAYER_LOOK)) : looks[i % looks.length], f = look.frame;
+  const look = player ? (playerLook ??= buildPlayerLook()) : looks[i % looks.length], f = look.frame;
   const root = new TransformNode("pedestrian", scene);
   root.scaling.setAll(size);
   const pelvis = node("pelvis", root);
@@ -83,7 +89,7 @@ export function makePerson(i: number, size = 1, player = false): Person {
     const knee = node("knee", hip, 0, -THIGH);
     attach(look.shin, knee);
     const shoulder = node("shoulder", pelvis, side * f.shoulderX, f.shoulderY);
-    attach(look.arm, shoulder);
+    if (!player || side > 0) attach(look.arm, shoulder);
     hips.push(hip);
     knees.push(knee);
     shoulders.push(shoulder);

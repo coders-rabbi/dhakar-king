@@ -10,7 +10,7 @@ import { Vector3 } from "@babylonjs/core/Maths/math.vector";
 import { Mesh } from "@babylonjs/core/Meshes/mesh";
 import type { P } from "./config";
 import raw from "./data/metro-stations.json";
-import { metro, nearestRoad, roadsIn } from "./map";
+import { metro, nearestRoad, roadsIn, type Road } from "./map";
 import { staticBox } from "./physics";
 import { mat, scene } from "./scene";
 import { CONCOURSE, HALF, buildStation, type Station } from "./metroStation";
@@ -25,7 +25,7 @@ const DECK_TOP = METRO_Y + 0.7; // রেল বসে এর ওপরে (র�
 const WIRE = METRO_Y + 5.9, CARRIER = METRO_Y + 6.6; // ট্রেনের বিদ্যুতের তার ও ওপরের ধরার তার
 
 type Piece = { a: P; b: P; dx: number; dz: number; len: number; mid: P };
-type Pillar = P & { angle: number; s: number };
+type Pillar = P & { angle: number; s: number; shift: number };
 
 // জুলাই ২৪-এর পোস্টার (ব্যবহারকারীর দেওয়া, public/july-24/): মিরপুর-১০ গোলচত্বর থেকে শেওড়াপাড়া পর্যন্ত প্রতিটা পিলারের
 // রাস্তা বরাবর দুই মুখে, পালা করে; [ফাইল, চওড়া/উঁচু]
@@ -128,18 +128,55 @@ export function linePoint(s: number) {
   return { x: p.a.x + p.dx * k, z: p.a.z + p.dz * k, dx: p.dx, dz: p.dz };
 }
 
-// GAP মিটার পরপর পিলার; চলার রাস্তার ওপর পড়লে বাদ (গোলচত্বরের মাঝের দ্বীপ ছাড়া)
+// লাইন বরাবর দুই উল্টোমুখী একমুখী লেন থাকলে দুটোর মাঝ (ডিভাইডার, median.ts-এর মতো) লাইনের আড়াআড়ি কত মিটার দূরে
+// OSM-এ লাইনটা কোথাও কোথাও একটা লেনের ওপর একটু সরে আছে (যেমন মিরপুর ১০ থেকে ১১), আসলে পিলার ডিভাইডারে
+const MAX_SHIFT = 10; // m: পিলার লাইন থেকে এর বেশি সরে না (মাথা তখনও গার্ডারের নিচে পৌঁছায়)
+function medianShift(p: P, dx: number, dz: number, close: Road[]): number | null {
+  const nx = -dz, nz = dx; // পিলারের মাথার আড়াআড়ি দিক (buildMetro-র ring-এর মতো)
+  const lanes = close.filter(r => r.oneway && Math.abs(r.dx * dx + r.dz * dz) > 0.9);
+  const hits: { t: number; dir: number }[] = [];
+  for (const r of lanes) {
+    const cross = nx * r.dz - nz * r.dx;
+    if (Math.abs(cross) < 0.01) continue;
+    const t = ((r.ax - p.x) * r.dz - (r.az - p.z) * r.dx) / cross;
+    const along = ((r.ax - p.x) * nz - (r.az - p.z) * nx) / cross;
+    if (Math.abs(t) < 30 && along >= -0.5 && along <= r.len + 0.5) hits.push({ t, dir: Math.sign(r.dx * dx + r.dz * dz) });
+  }
+  let best: number | null = null;
+  for (const a of hits)
+    for (const b of hits) {
+      const gap = b.t - a.t, mid = (a.t + b.t) / 2;
+      if (a.dir === b.dir || gap < 5 || gap > 35 || Math.abs(mid) > MAX_SHIFT) continue;
+      // মাঝে আর কোনো লেন থাকলে এটা ডিভাইডার নয়
+      if (hits.some(h => h.t > a.t + 1 && h.t < b.t - 1)) continue;
+      if (best === null || Math.abs(mid) < Math.abs(best)) best = mid;
+    }
+  if (best === null) return null;
+  // ডিভাইডারের জায়গায় অন্য রাস্তা এসে মিশলে (মোড়) পিলার নয়
+  const q = { x: p.x + nx * best, z: p.z + nz * best };
+  const crossing = close.some(r => !lanes.includes(r) && nearestRoad(q, [r]).distance < r.w / 2 + 1);
+  return crossing ? null : best;
+}
+
+// পিলার লাইনের s মিটারে বসানো যায় কিনা: গেলে লাইন থেকে আড়াআড়ি কতটা সরাতে হবে, নইলে null
+function pillarShift(s: number): number | null {
+  const q = linePoint(s), p = { x: q.x, z: q.z };
+  const close = roadsIn(p.x, p.z, p.x, p.z, 30).filter(r => r.kind !== "footway" && r.kind !== "path");
+  const onRoad = close.some(r => nearestRoad(p, [r]).distance < r.w / 2 + 1);
+  return onRoad && dist(p, ROUNDABOUT) > 10 ? medianShift(p, q.dx, q.dz, close) : 0;
+}
+
+// GAP মিটার পরপর পিলার; চলার রাস্তার ওপর পড়লে ডিভাইডারে সরে; মোড় পড়লে লাইন বরাবর একটু আগে-পিছে, তাও না হলে বাদ
+// (গোলচত্বরের মাঝের দ্বীপ ছাড়া)। x, z = পিলারের জায়গা; shift = লাইনের মাঝ থেকে আড়াআড়ি কতটা সরানো (মাথা লাইনের নিচ পর্যন্ত চওড়া)
+const NUDGE = [0, -6, 6, -10, 10, -13, 13]; // m
 export const pillars: Pillar[] = [];
-{
-  let from = 0, i = 0;
-  for (let s = middle % GAP; s < travelled && i < pieces.length; s += GAP) {
-    while (i < pieces.length - 1 && s > from + pieces[i].len) from += pieces[i++].len;
-    const piece = pieces[i];
-    const p = { x: piece.a.x + piece.dx * (s - from), z: piece.a.z + piece.dz * (s - from) };
-    const onRoad = roadsIn(p.x, p.z, p.x, p.z, 15)
-      .some(r => r.kind !== "footway" && r.kind !== "path" && nearestRoad(p, [r]).distance < r.w / 2 + 1);
-    if (onRoad && dist(p, ROUNDABOUT) > 10) continue;
-    pillars.push({ ...p, angle: Math.atan2(piece.dx, piece.dz), s });
+for (let mark = middle % GAP; mark < travelled; mark += GAP) {
+  for (const nudge of NUDGE) {
+    const s = Math.max(0, Math.min(travelled, mark + nudge)), shift = pillarShift(s);
+    if (shift === null) continue;
+    const q = linePoint(s);
+    pillars.push({ x: q.x - q.dz * shift, z: q.z + q.dx * shift, angle: Math.atan2(q.dx, q.dz), s, shift });
+    break;
   }
 }
 
@@ -257,6 +294,11 @@ const GIRDER: Section = [[-4.7, DECK_TOP], [4.7, DECK_TOP], [4.7, DECK_TOP - 0.3
   [-2.35, METRO_Y - 1.1], [-2.9, DECK_TOP - 0.8], [-4.7, DECK_TOP - 0.35]];
 // পিলারের চওড়া হয়ে ওঠা মাথা (রাস্তা বরাবর ২ মি, পিলারের সমান, তাই পিলারের ছবি ঢাকা পড়ে না)
 const HEAD: Section = [[-1, METRO_Y - 3.3], [1, METRO_Y - 3.3], [3.3, METRO_Y - 1.65], [3.3, METRO_Y - 1.1], [-3.3, METRO_Y - 1.1], [-3.3, METRO_Y - 1.65]];
+// ডিভাইডারে সরানো পিলারের (u = সরানো) এক পাশে বাড়ানো মাথা: নিচে পিলারের সমান, ওপরে গার্ডারের তলা জুড়ে
+const headAt = (u: number): Section => {
+  const lo = Math.min(-3.3, u - 1.2), hi = Math.max(3.3, u + 1.2);
+  return [[u - 1, METRO_Y - 3.3], [u + 1, METRO_Y - 3.3], [hi, METRO_Y - 1.65], [hi, METRO_Y - 1.1], [lo, METRO_Y - 1.1], [lo, METRO_Y - 1.65]];
+};
 // পিলার: কোণা একটু কাটা চৌকো
 const COLUMN: [number, number][] = [[-1, -0.85], [-0.85, -1], [0.85, -1], [1, -0.85], [1, 0.85], [0.85, 1], [-0.85, 1], [-1, 0.85]];
 
@@ -310,8 +352,10 @@ export function buildMetro(x0: number, z0: number, size: number) {
   pillars.forEach((p, k) => {
     if (!inside(p, x0, z0, size)) return;
     const fx = Math.sin(p.angle), fz = Math.cos(p.angle);
-    const ends: Ring[] = [-1, 1].map(e => ({ x: p.x + fx * e, z: p.z + fz * e, nx: -fz, nz: fx, s: p.s + e }));
-    girder.prism(HEAD, ends, true);
+    // মাথার আড়াআড়ি মাপ লাইনের মাঝ থেকে; পিলার ডিভাইডারে সরানো থাকলে মাথা সেদিক থেকে লাইনের নিচ পর্যন্ত চওড়া
+    const cx = p.x + fz * p.shift, cz = p.z - fx * p.shift;
+    const ends: Ring[] = [-1, 1].map(e => ({ x: cx + fx * e, z: cz + fz * e, nx: -fz, nz: fx, s: p.s + e }));
+    girder.prism(p.shift ? headAt(p.shift) : HEAD, ends, true);
     // পিলারের গা: মাটি থেকে মাথা পর্যন্ত
     const corner = ([u, w]: [number, number], y: number): [number, number, number] => [p.x - fz * u + fx * w, y, p.z + fx * u + fz * w];
     COLUMN.forEach((c, i) => {

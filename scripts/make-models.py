@@ -199,31 +199,272 @@ def biker(jacket, helmet, hip, knee, foot, shoulder, hand, foot_down=False):
     box((0.33, 0.156, 0.05), (0, *bag), STRIPE, tilt)
 
 
-def rider():
-    # স্পোর্টস বাইকে সামনে ঝুঁকে বসা
+def cop():
+    # পুলিশের চালক (স্পোর্টস বাইকে সামনে ঝুঁকে বসা)
     biker(SHIRT, HELMET, (-0.28, 0.94), (0.1, 0.81), (-0.23, 0.4), (0.05, 1.33), (0.4, 0.99))
 
 
-def rider_stop():
+def cop_stop():
     # থেমে বাম পা মাটিতে
     biker(SHIRT, HELMET, (-0.28, 0.94), (0.1, 0.81), (-0.23, 0.4), (0.05, 1.33), (0.4, 0.99), foot_down=True)
 
 
+# ---------- খেলোয়াড়: মেয়ে রাইডার (ব্যবহারকারীর দেওয়া ছবির মতো) ----------
+# কালো-মেরুন চামড়ার জ্যাকেট-প্যান্ট, কাঁধ-কনুই-হাঁটুর প্যাড, উঁচু কালো বুট, দস্তানা, বিনুনি, কালো ফুল-ফেস হেলমেট
+LEATHER = ("leather", "25262b")
+MAROON = ("maroon", "7a2635")
+PAD = ("pad", "3c3f47")
+RIDING_BOOT = ("ridingBoot", "1b1b1f")
+BLACK_HELMET = ("bodyHelmet", "22252c")
+BRAID = ("braid", "2e1c13")
+FACE = ("face", "cf9a76")
+LIPS = ("lips", "a35650")
+
+
+def loft(rings, paint, sides=24):
+    """rings = [(বিন্দু (x, সামনে, উপরে), পাশের ব্যাসার্ধ, সামনের ব্যাসার্ধ)]: পরপর ডিম্বাকার বেড় জুড়ে মসৃণ নল।
+    paint(টুকরো, কোণ) -> material; কোণ 0 = +x (চালকের বাঁ), 90 = সামনে, 180 = ডান, 270 = পেছনে"""
+    from mathutils import Vector
+    pts = [Vector(place(p)) for p, _, _ in rings]
+    verts = []
+    for i, (_, rx, ry) in enumerate(rings):
+        t = (pts[min(i + 1, len(pts) - 1)] - pts[max(i - 1, 0)]).normalized()
+        side = Vector((1, 0, 0)) - t * t.x
+        side.normalize()
+        front = side.cross(t)
+        hint = Vector((0, -1, 0)) if abs(t.y) < 0.8 else Vector((0, 0, -1))
+        if front.dot(hint) < 0:
+            front = -front
+        for j in range(sides):
+            a = 2 * math.pi * j / sides
+            verts.append(pts[i] + side * (rx * math.cos(a)) + front * (ry * math.sin(a)))
+    faces, mats = [], []
+    for i in range(len(rings) - 1):
+        for j in range(sides):
+            n = (j + 1) % sides
+            faces.append((i * sides + j, i * sides + n, (i + 1) * sides + n, (i + 1) * sides + j))
+            mats.append(paint(i, (j + 0.5) * 360 / sides))
+    last = len(rings) - 1
+    faces += [tuple(range(sides - 1, -1, -1)), tuple(last * sides + j for j in range(sides))]
+    mats += [paint(0, 90), paint(last - 1, 90)]
+    mesh = bpy.data.meshes.new("loft")
+    mesh.from_pydata(verts, [], faces)
+    used = list(dict.fromkeys(mats))
+    for m in used:
+        mesh.materials.append(mat(*m))
+    for face, m in zip(mesh.polygons, mats):
+        face.material_index = used.index(m)
+        face.use_smooth = True
+    bm = bmesh.new()
+    bm.from_mesh(mesh)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(mesh)
+    bm.free()
+    obj = bpy.data.objects.new("loft", mesh)
+    bpy.context.collection.objects.link(obj)
+    bpy.context.view_layer.objects.active = obj
+
+
+def mix3(a, b, k):
+    return tuple(p + (q - p) * k for p, q in zip(a, b))
+
+
+def plain(material):
+    return lambda i, a: material
+
+
+def near(angle, at, width):
+    return abs((angle - at + 180) % 360 - 180) <= width
+
+
+def limb3(a, b, radii, paint):
+    """a থেকে b পর্যন্ত পেশির মতো ফোলা-সরু নল; radii = সমান দূরত্বে ব্যাসার্ধ"""
+    n = len(radii) - 1
+    loft([(mix3(a, b, i / n), r * 1.14, r * 1.14) for i, r in enumerate(radii)], paint, 16)
+
+
+def side_stripe(outer):
+    # উরু-পায়ের বাইরের পাশে মেরুন পাত (outer = বাইরের দিকের কোণ)
+    return lambda i, a: MAROON if near(a, outer, 40) else LEATHER
+
+
+def jacket_paint(i, a):
+    """ধড়ের টুকরো 0 = কোমরবন্ধ থেকে ওপরে: পাশে ও বুকের দুই ধারে মেরুন, মাঝখান কালো"""
+    if i == 0 or i >= 6:
+        return LEATHER
+    front = min(abs(a - 90), 360 - abs(a - 90))
+    if a <= 180 or a >= 345:
+        chest = i >= 3
+        return MAROON if (20 < front < 75 if chest else 50 < front < 95) else LEATHER
+    back = abs(a - 270)
+    return MAROON if (38 if i < 4 else 52) < back < 80 else LEATHER
+
+
+def braid(path, thick=0.042):
+    """বিনুনি: পথ বরাবর একটার ওপর আরেকটা বাঁকা গিঁট, নিচে বাঁধন ও চুলের গোছা"""
+    lengths = [math.dist(a, b) for a, b in zip(path, path[1:])]
+    total, n = sum(lengths), max(6, int(sum(lengths) / 0.027))
+    for k in range(n + 1):
+        d = total * k / n
+        for (a, b), length in zip(zip(path, path[1:]), lengths):
+            if d <= length + 1e-6:
+                break
+            d -= length
+        x, f, u = mix3(a, b, min(1, d / length))
+        r = thick * (1 - 0.45 * k / n)
+        side = 1 if k % 2 else -1
+        blob((r * 0.86, r * 0.72, r * 1.2), (x + side * r * 0.4, f, u), BRAID, 2)
+    x, f, u = path[-1]
+    blob((0.022, 0.02, 0.014), (x, f, u - 0.03), MAROON, 2)
+    cone((x, f, u - 0.035), (x, f, u - 0.1), 0.02, 0.004, BRAID, 8)
+
+
+def helmet_full(at):
+    x, f, u = at
+    blob((0.145, 0.165, 0.148), at, BLACK_HELMET)
+    blob((0.128, 0.088, 0.066), (x, f + 0.092, u + 0.008), VISOR)
+    blob((0.112, 0.108, 0.052), (x, f + 0.062, u - 0.078), BLACK_HELMET, 2)  # চিন গার্ড
+    blob((0.024, 0.13, 0.03), (x, f - 0.02, u + 0.128), PAD, 2)  # মাথার ভেন্ট
+    blob((0.149, 0.03, 0.03), (x, f - 0.005, u - 0.11), PAD, 2)  # নিচের কিনারা
+
+
+def glove(wrist, hand):
+    limb3(wrist, mix3(wrist, hand, 0.55), (0.036, 0.04, 0.034), plain(GLOVE))
+    blob((0.036, 0.052, 0.033), hand, GLOVE, 2)
+
+
+def rider_sitting(foot_down=False):
+    hip, knee, foot, shoulder, hand = (-0.28, 0.94), (0.1, 0.81), (-0.23, 0.4), (0.05, 1.33), (0.4, 0.99)
+    mix = lambda a, b, k: tuple(p + (q - p) * k for p, q in zip(a, b))
+    elbow = (hand[0] * 0.45 + shoulder[0] * 0.55 - 0.04, hand[1] * 0.45 + shoulder[1] * 0.55 - 0.04)
+    wrist = (hand[0] - 0.05, hand[1] + 0.01)
+
+    for s in (-1, 1):
+        outer = 0 if s > 0 else 180
+        kx, fx, kn, ft = s * 0.19, s * 0.21, knee, foot
+        if foot_down and s > 0:
+            kx, fx, kn, ft = 0.31, 0.42, (0.02, 0.6), (-0.02, 0.07)
+        k3 = (kx, *kn)
+        ankle = (fx, ft[0] + 0.02, ft[1] + 0.07)
+        limb3((s * 0.095, *hip), k3, (0.095, 0.085, 0.072, 0.058), side_stripe(outer))
+        limb3(k3, ankle, (0.056, 0.058, 0.048, 0.042), side_stripe(outer))
+        blob((0.06, 0.064, 0.068), (kx, kn[0] + 0.02, kn[1] + 0.005), PAD, 2)
+        # উঁচু বুট: গোড়ালি থেকে হাঁটুর দিকে, দুটো ফিতা আর পাতা
+        top = mix3(ankle, k3, 0.45)
+        limb3(ankle, top, (0.052, 0.054, 0.058), plain(RIDING_BOOT))
+        for k in (0.35, 0.8):
+            limb3(mix3(ankle, top, k), mix3(ankle, top, k + 0.12), (0.062, 0.062), plain(PAD))
+        blob((0.055, 0.125, 0.05), (fx, ft[0] + 0.075, ft[1] + 0.01), RIDING_BOOT, 2)
+        limb3((fx, ft[0] + 0.02, ft[1] - 0.02), ankle, (0.05, 0.052), plain(RIDING_BOOT))
+
+        sh, el, wr = (s * 0.18, *shoulder), (s * 0.255, *elbow), (s * 0.318, *wrist)
+        limb3(sh, el, (0.06, 0.052, 0.046, 0.042), side_stripe(outer))
+        limb3(el, wr, (0.043, 0.043, 0.035, 0.03), side_stripe(outer))
+        blob((0.074, 0.082, 0.045), (s * 0.19, shoulder[0] - 0.005, shoulder[1] + 0.028), PAD, 2)  # কাঁধের প্যাড
+        blob((0.05, 0.055, 0.05), (s * 0.26, elbow[0] - 0.012, elbow[1]), PAD, 2)
+        glove(wr, (s * 0.33, *hand))
+
+    # ধড়: কোমরবন্ধ, সরু কোমর, বুক, কাঁধ
+    at = lambda k: (0, *mix(hip, shoulder, k))
+    loft([(at(-0.04), 0.15, 0.115), (at(0.1), 0.152, 0.112), (at(0.3), 0.126, 0.096), (at(0.48), 0.135, 0.102),
+          (at(0.68), 0.162, 0.122), (at(0.85), 0.184, 0.11), (at(1.0), 0.184, 0.087), (at(1.08), 0.07, 0.058)],
+         jacket_paint)
+    blob((0.158, 0.135, 0.11), (0, hip[0] + 0.01, hip[1] - 0.015), LEATHER, 2)  # নিতম্ব
+    loft([(at(1.05), 0.062, 0.058), (at(1.14), 0.056, 0.054)], plain(LEATHER), 16)  # কলার
+
+    # হেলমেট ও তার নিচ দিয়ে পিঠে ঝোলা বিনুনি
+    head = (shoulder[0] + 0.085, shoulder[1] + 0.19)
+    blob((0.075, 0.08, 0.09), (0, head[0] - 0.02, head[1] - 0.09), FACE, 2)
+    helmet_full((0, *head))
+    df, du = shoulder[0] - hip[0], shoulder[1] - hip[1]
+    n = math.hypot(df, du)
+    back = lambda k, out: (0, mix(hip, shoulder, k)[0] - du / n * out, mix(hip, shoulder, k)[1] + df / n * out)
+    braid([(0, head[0] - 0.13, head[1] - 0.07), back(1.0, 0.125), back(0.75, 0.135), back(0.45, 0.14)])
+
+
+def rider():
+    rider_sitting()
+
+
+def rider_stop():
+    rider_sitting(foot_down=True)
+
+
 def rider_hands():
     """চালকের চোখে ভিউতে শুধু হ্যান্ডেল ধরা দুই হাত (কবজির আগের অংশ ও দস্তানা); rider-এর সাথে মাপ এক"""
-    mix = lambda a, b, k: tuple(p + (q - p) * k for p, q in zip(a, b))
     shoulder, hand = (0.05, 1.33), (0.4, 0.99)
-    elbow = (hand[0] * 0.45 + shoulder[0] * 0.55 - 0.04, hand[1] * 0.45 + shoulder[1] * 0.55 - 0.04)
     wrist = (hand[0] - 0.05, hand[1] + 0.01)
     for s in (-1, 1):
         # চোখ থেকে দেখলে বাহু ছবির নিচের কোণ থেকে হ্যান্ডেলে আসে: কনুই নিচে-বাইরে (ছবির বাইরে) রাখা
         low_elbow = (s * 0.46, -0.02, 0.93)
-        cone(low_elbow, (s * 0.32, *wrist), 0.06, 0.043, SHIRT)
-        cone((s * 0.311, *mix(elbow, wrist, 0.82)), (s * 0.322, *wrist), 0.05, 0.048, GLOVE)
-        blob((0.045, 0.062, 0.042), (s * 0.33, *hand), GLOVE, 2)
+        limb3(low_elbow, (s * 0.32, *wrist), (0.052, 0.05, 0.04, 0.032), side_stripe(0 if s > 0 else 180))
+        glove((s * 0.32, *wrist), (s * 0.33, *hand))
         # হ্যান্ডেল মুঠো করে ধরা আঙুল
-        rod((s * 0.3, hand[0] + 0.02, hand[1] + 0.035), (s * 0.375, hand[0] + 0.0, hand[1] + 0.03), 0.022, GLOVE, 6)
-        rod((s * 0.3, hand[0] + 0.035, hand[1] - 0.005), (s * 0.375, hand[0] + 0.015, hand[1] - 0.01), 0.02, GLOVE, 6)
+        rod((s * 0.3, hand[0] + 0.02, hand[1] + 0.035), (s * 0.375, hand[0] + 0.0, hand[1] + 0.03), 0.019, GLOVE, 8)
+        rod((s * 0.3, hand[0] + 0.035, hand[1] - 0.005), (s * 0.375, hand[0] + 0.015, hand[1] - 0.01), 0.018, GLOVE, 8)
+
+
+# বাইক থেকে নেমে হাঁটার সময় (src/people.ts): বাঁ হাতে হেলমেট কোমরে ধরা (শরীরের সাথে স্থির), ডান হাত আলাদা দোলে
+def player_body():
+    """কোমর 0.86, কাঁধ 1.38; +x = বাঁ"""
+    ring = lambda u, rx, ry, f=0: ((0, f, u), rx, ry)
+    loft([ring(0.79, 0.1, 0.075), ring(0.86, 0.162, 0.11, -0.008), ring(0.95, 0.15, 0.1)], plain(LEATHER))  # কোমর-নিতম্ব
+    loft([ring(0.93, 0.148, 0.102), ring(0.98, 0.138, 0.096), ring(1.05, 0.118, 0.086), ring(1.13, 0.128, 0.096),
+          ring(1.23, 0.152, 0.116, 0.008), ring(1.32, 0.174, 0.106), ring(1.4, 0.186, 0.084), ring(1.455, 0.065, 0.055)],
+         jacket_paint)
+    rod((0, 0.108, 1.0), (0, 0.126, 1.23), 0.006, PAD, 6)  # চেইন
+    rod((0, 0.126, 1.23), (0, 0.062, 1.43), 0.006, PAD, 6)
+    loft([ring(1.435, 0.062, 0.058), ring(1.485, 0.054, 0.052)], plain(LEATHER), 16)  # কলার
+    rod((0, 0, 1.45), (0, 0.004, 1.54), 0.038, FACE, 12)
+
+    # মুখ: চোখ, ভুরু, নাক, ঠোঁট
+    blob((0.082, 0.09, 0.112), (0, 0.01, 1.6), FACE)
+    for s in (-1, 1):
+        blob((0.014, 0.008, 0.008), (s * 0.03, 0.095, 1.61), BRAID, 2)
+        blob((0.024, 0.008, 0.005), (s * 0.031, 0.094, 1.632), BRAID, 1)
+        blob((0.014, 0.022, 0.03), (s * 0.084, 0.0, 1.595), FACE, 1)  # কান
+    cone((0, 0.092, 1.61), (0, 0.11, 1.575), 0.008, 0.012, FACE, 8)
+    blob((0.026, 0.01, 0.009), (0, 0.09, 1.545), LIPS, 2)
+    # চুল টেনে পেছনে বাঁধা, তারপর বিনুনি
+    blob((0.092, 0.098, 0.085), (0, -0.018, 1.657), BRAID)
+    blob((0.086, 0.07, 0.095), (0, -0.045, 1.608), BRAID)
+    braid([(0, -0.1, 1.6), (0, -0.125, 1.49), (0, -0.125, 1.35), (0, -0.142, 1.22), (0, -0.125, 1.13)])
+
+    # বাঁ হাত ও কোমরে ধরা হেলমেট
+    sh, el, wr = (0.175, 0, 1.38), (0.385, -0.045, 1.13), (0.315, 0.1, 0.975)
+    limb3(sh, el, (0.055, 0.048, 0.043, 0.04), side_stripe(0))
+    limb3(el, wr, (0.042, 0.042, 0.034, 0.028), side_stripe(0))
+    blob((0.07, 0.074, 0.042), (0.19, -0.005, 1.405), PAD, 2)
+    blob((0.047, 0.05, 0.05), (0.39, -0.055, 1.13), PAD, 2)
+    helmet_full((0.268, 0.04, 1.08))
+    glove(wr, (0.27, 0.15, 0.965))
+    blob((0.172, 0.114, 0.018), (0, 0, 0.945), PAD, 2)  # কোমরবন্ধ
+
+
+def player_arm():
+    """ডান হাত; মূলবিন্দু = কাঁধ, বাইরের দিক -x"""
+    sh, el, wr = (0, 0, 0), (-0.04, -0.012, -0.27), (-0.055, 0.015, -0.5)
+    limb3(sh, el, (0.052, 0.048, 0.042, 0.039), side_stripe(180))
+    limb3(el, wr, (0.04, 0.04, 0.032, 0.027), side_stripe(180))
+    blob((0.066, 0.072, 0.045), (-0.014, -0.004, 0.022), PAD, 2)
+    blob((0.045, 0.048, 0.05), (-0.045, -0.022, -0.27), PAD, 2)
+    glove(wr, (-0.06, 0.022, -0.575))
+
+
+def player_thigh():
+    # দুই পায়ে একই মডেল, তাই মেরুন পাত দুই পাশেই
+    stripe = lambda i, a: MAROON if near(a, 0, 35) or near(a, 180, 35) else LEATHER
+    limb3((0, 0, 0.03), (0, 0, -0.43), (0.082, 0.088, 0.074, 0.062, 0.055), stripe)
+
+
+def player_shin():
+    stripe = lambda i, a: MAROON if near(a, 0, 30) or near(a, 180, 30) else LEATHER
+    limb3((0, 0, 0), (0, 0, -0.18), (0.055, 0.058, 0.05), stripe)
+    blob((0.055, 0.045, 0.075), (0, 0.035, -0.01), PAD, 2)  # হাঁটুর প্যাড
+    limb3((0, 0, -0.16), (0, 0, -0.39), (0.064, 0.058, 0.048, 0.052), plain(RIDING_BOOT))
+    for u in (-0.22, -0.32):
+        limb3((0, 0, u), (0, 0, u - 0.025), (0.066, 0.066), plain(PAD))
+    blob((0.055, 0.12, 0.045), (0, 0.045, -0.385), RIDING_BOOT, 2)
 
 
 def pillion():
@@ -1066,7 +1307,7 @@ def export(build):
 
 os.makedirs(OUT, exist_ok=True)
 only = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
-for model in (bike, rider, rider_stop, rider_hands, pillion, person, walker_body, walker_body2, walker_thigh, walker_shin, walker_arm,
+for model in (bike, rider, rider_stop, rider_hands, cop, cop_stop, player_body, player_arm, player_thigh, player_shin, pillion, person, walker_body, walker_body2, walker_thigh, walker_shin, walker_arm,
               tree, tree_low, tree_tall, tree_tall_low, palm_tree, palm_low, bush, bush_low, bush_flower, bush_flower_low, lamp, lamp_low, car, cng, bus, ambulance, microbus, rickshaw, metro_car, metro_car_panto, metro_cab):
     if not only or model.__name__ in only:
         export(model)

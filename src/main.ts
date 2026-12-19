@@ -10,8 +10,8 @@ import { buildTraffic, updateTraffic, vehicles } from "./traffic";
 import { buildPedestrians, hitPedestrians, updatePedestrians } from "./pedestrians";
 import { ranRedLight, updateSignals } from "./signals";
 import { updateZebras } from "./zebras";
-import { bikeLean, bump, createBikeBody, drive, gasPressed, me, onBike, placeBike } from "./player";
-import { parkedBike, updateWalk } from "./walk";
+import { bikeLean, bump, createBikeBody, drive, gasPressed, me, moveBike, onBike, placeBike } from "./player";
+import { mount, parkedBike, updateWalk } from "./walk";
 import { initPhysics } from "./physics";
 import { copPosition, updatePolice, violate, wanted } from "./police";
 import { thud, updateEngine, updateSounds } from "./sound";
@@ -19,14 +19,14 @@ import { updateDash } from "./dash";
 import { updateMetroTrains } from "./metroTrain";
 import { updateLighting } from "./lighting";
 import { updateMinimap } from "./minimap";
-import { bigMapOpen } from "./bigmap";
+import { bigMapOpen, onTeleport } from "./bigmap";
 import { pathTo } from "./roadGraph";
 import { checkPinArrived, pin, pinName } from "./pin";
 import type { P } from "./config";
 import { riding, ridersNear, target, targetName, updatePassenger } from "./passenger";
-import { follow } from "./camera";
+import { follow, snapCamera } from "./camera";
 import { ridesOn, view } from "./settings";
-import { streetName } from "./map";
+import { nearestRoad, onRoad, streetName } from "./map";
 import { say, updateHud } from "./hud";
 import { loaded, loading } from "./loading";
 import { showIntro } from "./intro";
@@ -115,6 +115,28 @@ function update(dt: number) {
     pin: distance < 0 && pin ? { distance: pinDistance, name: pinName } : null });
 }
 
+// বড় ম্যাপে ডাবল ক্লিক: সবচেয়ে কাছের গাড়ি-রাস্তার বাঁ পাশে বাইক বসানো; আশপাশের টাইল আসা পর্যন্ত খেলা থেমে থাকে
+let teleporting = false;
+onTeleport(p => {
+  if (riding) {
+    say("যাত্রী পিঠে থাকলে অন্য জায়গায় চলে যাওয়া যাবে না");
+    return false;
+  }
+  if (teleporting) return false;
+  const { road, t } = nearestRoad(p, undefined, r => r.connected && r.kind !== "footway" && r.kind !== "path" && r.kind !== "pedestrian");
+  if (!onBike()) mount();
+  moveBike(onRoad(road, t, road.oneway ? 0 : road.w / 4), Math.atan2(road.dx, road.dz));
+  routeWait = 0;
+  snapCamera();
+  teleporting = true;
+  say("📍 যাচ্ছেন…", 30);
+  loadTiles(me).then(() => {
+    teleporting = false;
+    say(`${streetName(me, 40) ?? "নতুন জায়গা"} · এখান থেকে চালান`, 4);
+  });
+  return true;
+});
+
 // শুরুর জায়গার নাম: গোলচত্বরের কাছে হলে মিরপুর-১০, নইলে রাস্তার নাম
 const startPlace = Math.hypot(me.x, me.z) < 300 ? "মিরপুর-১০" : streetName(me, 40) ?? "ঢাকা";
 say(`${startPlace} · কাছে যাত্রী থাকলে ফোনে অনুরোধ আসবে (Y = গ্রহণ, N = বাতিল)`, 5);
@@ -124,6 +146,7 @@ engine.runRenderLoop(() => {
     updateSounds(me, null, []);
     return updateEngine(0, false, false);
   }
+  if (teleporting) return; // রাস্তা-বিল্ডিং আসার আগে চালালে দেয়াল ভেদ করে যেতে পারে
   update(Math.min(0.05, engine.getDeltaTime() / 1000));
   scene.render();
 });
